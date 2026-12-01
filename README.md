@@ -1,1 +1,3 @@
-# class-worldcup
+# 🏆 우리 반 월드컵 (class-worldcup)
+
+초등 수업용 작품 이상형 월드컵 웹앱입니다.
