@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 반 월드컵 · 연결 테스트</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root{--bg:#f6f4ef;--card:#fff;--ink:#222;--sub:#777;--ok:#1f9d55;--bad:#d64545;--warn:#d08a00;--main:#4b5bdc;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:960px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:24px;margin:0 0 4px}
+  .lead{color:var(--sub);margin:0 0 20px}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mode{border:2px solid #e5e5e5;border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;background:#fff;font-size:18px;font-weight:700}
+  .mode:hover{border-color:var(--main)}
+  .mode small{display:block;font-weight:400;color:var(--sub);font-size:13px;margin-top:6px}
+  button{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:var(--main);color:#fff;font-weight:700;cursor:pointer}
+  button:disabled{background:#bbb;cursor:not-allowed}
+  button.ghost{background:#eee;color:#333}
+  input[type=text]{font:inherit;padding:10px 12px;border:1px solid #ddd;border-radius:10px;width:100%;margin-bottom:10px}
+  .code{font-size:64px;font-weight:800;letter-spacing:12px;text-align:center;color:var(--main);margin:6px 0}
+  .steps{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+  .steps li{padding:10px 12px;border-radius:10px;background:#f3f3f3}
+  .ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 6px;border-bottom:1px solid #eee;text-align:left;vertical-align:middle}
+  th{color:var(--sub);font-weight:600}
+  .thumb{width:56px;height:42px;object-fit:cover;border-radius:6px;background:#eee}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .big{font-size:20px;padding:14px;border-radius:12px;text-align:center;margin-top:12px}
+  .big.ok{background:#e6f6ec}.big.bad{background:#fdeaea}.big.warn{background:#fff4dc}
+  .vote{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .vote button{padding:40px 0;font-size:28px}
+  .vote button.b{background:#e0566b}
+  #log{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#1e1e1e;color:#cfe;padding:12px;border-radius:10px;max-height:200px;overflow:auto;white-space:pre-wrap}
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .summary div{background:#f3f3f3;border-radius:10px;padding:10px}
+  .summary b{display:block;font-size:24px}
+  .hidden{display:none}
+  footer{text-align:center;color:#aaa;font-size:12px;margin-top:30px}
+  #testImg{max-width:100%;border-radius:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏆 우리 반 월드컵 · 연결 테스트</h1>
+  <p class="lead">학교 와이파이에서 교사 컴퓨터와 학생 기기가 직접(P2P) 연결되는지 확인합니다. 데이터는 어디에도 저장되지 않아요.</p>
+
+  <!-- 모드 선택 -->
+  <div id="pickMode" class="card">
+    <div class="modes">
+      <div class="mode" onclick="startTeacher()">👩‍🏫 교사<small>방을 만들고 코드를 띄워요</small></div>
+      <div class="mode" onclick="showStudent()">🧒 학생<small>코드를 입력하고 참여해요</small></div>
+    </div>
+  </div>
+
+  <!-- 교사 화면 -->
+  <div id="teacher" class="hidden">
+    <div class="card">
+      <div style="text-align:center;color:var(--sub)">참여 코드</div>
+      <div class="code" id="tCode">····</div>
+      <ul class="steps">
+        <li id="tStep1">① 중개 서버 접속: 확인 중…</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="summary">
+        <div><b id="sTry">0</b>연결 시도</div>
+        <div><b id="sOk" class="ok">0</b>연결 성공</div>
+        <div><b id="sFail" class="bad">0</b>연결 실패</div>
+        <div><b id="sImg">0</b>사진 받음</div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button onclick="pingAll()">📶 응답속도 측정</button>
+        <button onclick="sendTestImage()">🖼️ 테스트 이미지 보내기</button>
+        <button onclick="startVote()">🗳️ 투표 테스트</button>
+        <button class="ghost" onclick="revealVote()">결과 공개</button>
+      </div>
+      <div id="voteBox" style="margin-top:10px;color:var(--sub)"></div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>이름</th><th>상태</th><th>연결 방식</th><th>응답</th><th>테스트 이미지</th><th>보낸 사진</th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="6" style="color:#aaa">학생 접속을 기다리는 중…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 학생 화면 -->
+  <div id="student" class="hidden">
+    <div class="card" id="joinBox">
+      <input type="text" id="inCode" placeholder="참여 코드 4자리" inputmode="numeric" maxlength="4">
+      <input type="text" id="inName" placeholder="이름" maxlength="10">
+      <button onclick="joinRoom()" id="joinBtn" style="width:100%">참여하기</button>
+    </div>
+    <div class="card hidden" id="sBox">
+      <ul class="steps">
+        <li id="sStep1">① 중개 서버 접속: 확인 중…</li>
+        <li id="sStep2">② 교사 컴퓨터와 직접 연결: 대기 중</li>
+      </ul>
+      <div id="sResult"></div>
+    </div>
+    <div class="card hidden" id="sUpload">
+      <b>사진 보내기 테스트</b>
+      <p style="color:var(--sub);margin:6px 0 10px">아무 사진이나 골라 보세요. 자동으로 줄여서 교사 컴퓨터로 보냅니다.</p>
+      <input type="file" accept="image/*" id="inFile" onchange="sendPhoto()">
+      <div id="upStatus" style="margin-top:8px"></div>
+      <div id="recvBox"></div>
+      <div id="sVote"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>기록</b><button class="ghost" onclick="copyLog()">기록 복사</button></div>
+    <div id="log"></div>
+  </div>
+  <footer>by.아기강최</footer>
+</div>
+
+<script>
+// ---------- 공통 ----------
+const PREFIX = 'class-wc-test-';
+const CONNECT_TIMEOUT = 15000;
+// TURN(중계) 서버 없이 STUN만 사용 → 순수 P2P 가능 여부를 확인
+const PEER_CONFIG = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } };
+const $ = id => document.getElementById(id);
+
+function log(msg){
+  const t = new Date().toLocaleTimeString('ko-KR',{hour12:false});
+  $('log').textContent += `[${t}] ${msg}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function copyLog(){ navigator.clipboard?.writeText($('log').textContent); log('기록을 복사했어요.'); }
+function setStep(el, html){ $(el).innerHTML = html; }
+function kb(n){ return (n/1024).toFixed(0) + 'KB'; }
+// 학생이 입력한 글자를 화면에 넣을 때 HTML로 해석되지 않게 바꿈
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function connectionType(pc){
+  try{
+    const stats = await pc.getStats();
+    let pair = null, pairId = null;
+    stats.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId; });
+    if (pairId) pair = stats.get(pairId);
+    if (!pair) stats.forEach(r => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = r; });
+    if (!pair) return { label:'확인 불가', cls:'warn' };
+    const l = stats.get(pair.localCandidateId)?.candidateType;
+    const r = stats.get(pair.remoteCandidateId)?.candidateType;
+    if (l === 'relay' || r === 'relay') return { label:'중계 서버 경유', cls:'warn' };
+    if (l === 'host' && r === 'host') return { label:'같은 망 직접 연결', cls:'ok' };
+    return { label:'인터넷 경유 직접 연결', cls:'ok' };
+  }catch(e){ return { label:'확인 불가', cls:'warn' }; }
+}
+
+function makeTestImage(){
+  // 실제 작품 사진과 비슷한 크기(1280×960)의 이미지를 만들어 전송량을 흉내냄
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 960;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0,0,1280,960);
+  grd.addColorStop(0,'#4b5bdc'); grd.addColorStop(1,'#e0566b');
+  g.fillStyle = grd; g.fillRect(0,0,1280,960);
+  for (let i=0;i<400;i++){
+    g.fillStyle = `hsla(${Math.random()*360},70%,60%,.5)`;
+    g.beginPath(); g.arc(Math.random()*1280, Math.random()*960, 5+Math.random()*60, 0, 7); g.fill();
+  }
+  g.fillStyle='#fff'; g.font='bold 120px sans-serif'; g.textAlign='center';
+  g.fillText('테스트 이미지', 640, 520);
+  return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.85));
+}
+
+async function compressImage(file){
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width*scale); c.height = Math.round(bmp.height*scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  let blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.8));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+  return blob;
+}
+
+// ---------- 교사 ----------
+let tPeer, students = {}, voteState = null;
+
+function startTeacher(){
+  $('pickMode').classList.add('hidden'); $('teacher').classList.remove('hidden');
+  createTeacherPeer();
+}
+
+function peerLibMissing(stepId){
+  if (typeof Peer !== 'undefined') return false;
+  setStep(stepId, '① 중개 서버 접속: <span class="bad">실패 ❌</span> — 연결 도구(PeerJS)를 불러오지 못했어요. 미리보기 창이 아니라 배포한 주소나 크롬에서 직접 열어 주세요.');
+  log('PeerJS 라이브러리를 불러오지 못함 (외부 연결 차단 환경)');
+  return true;
+}
+
+function createTeacherPeer(){
+  if (peerLibMissing('tStep1')) return;
+  const code = String(Math.floor(1000 + Math.random()*9000));
+  tPeer = new Peer(PREFIX + code, PEER_CONFIG);
+  setTimeout(() => {
+    if (!tPeer.open) { setStep('tStep1', '① 중개 서버 접속: <span class="bad">10초째 응답 없음 ❌</span> — 이 환경에서 중개 서버(0.peerjs.com)에 접속할 수 없어요.'); log('중개 서버 응답 없음(10초)'); }
+  }, 10000);
+  tPeer.on('open', () => {
+    $('tCode').textContent = code;
+    setStep('tStep1', '① 중개 서버 접속: <span class="ok">성공 ✅</span> — 학생들에게 코드를 알려 주세요.');
+    log(`방을 만들었어요. 코드: ${code}`);
+  });
+  tPeer.on('error', err => {
+    if (err.type === 'unavailable-id'){ log('코드가 겹쳐서 다시 만들어요.'); tPeer.destroy(); return createTeacherPeer(); }
+    if (['network','server-error','socket-error','socket-closed'].includes(err.type)){
+      setStep('tStep1', '① 중개 서버 접속: <span class="bad">실패 ❌</span> — 학교망이 중개 서버(0.peerjs.com)를 막고 있을 수 있어요.');
+    }
+    log('오류: ' + err.type + ' / ' + err.message);
+  });
+  tPeer.on('connection', conn => handleStudent(conn));
+}
+
+function handleStudent(conn){
+  const id = conn.peer;
+  const name = String(conn.metadata?.name || '이름없음').slice(0, 10);
+  students[id] = { conn, name, status:'trying', type:null, rtt:null, img:null, photo:null, vote:null };
+  log(`${name}: 연결 시도`);
+  renderTable();
+  const timer = setTimeout(() => {
+    if (students[id]?.status === 'trying'){ students[id].status = 'fail'; log(`${name}: 직접 연결 실패(시간 초과)`); renderTable(); }
+  }, CONNECT_TIMEOUT);
+
+  conn.on('open', async () => {
+    clearTimeout(timer);
+    students[id].status = 'ok';
+    log(`${name}: 직접 연결 성공`);
+    conn.send({ type:'welcome' });
+    setTimeout(async () => { students[id].type = await connectionType(conn.peerConnection); renderTable(); }, 800);
+    renderTable();
+  });
+  conn.on('data', d => onTeacherData(id, d));
+  conn.on('close', () => { if (students[id]){ students[id].status = 'left'; log(`${name}: 연결 끊김`); renderTable(); } });
+  conn.on('error', e => log(`${name}: 오류 ${e.type || e}`));
+}
+
+function onTeacherData(id, d){
+  const s = students[id]; if (!s) return;
+  if (d.type === 'pong'){ s.rtt = Date.now() - d.t; }
+  if (d.type === 'imgAck'){ s.img = `${((Date.now()-d.t)/1000).toFixed(1)}초`; log(`${s.name}: 테스트 이미지 받음 (${s.img})`); }
+  if (d.type === 'photo'){
+    const blob = new Blob([d.data], { type: d.mime });
+    s.photo = { url: URL.createObjectURL(blob), size: blob.size };
+    log(`${s.name}: 사진 받음 (${kb(blob.size)})`);
+  }
+  if (d.type === 'vote' && voteState && !voteState.closed){ s.vote = d.choice; updateVoteBox(); }
+  renderTable();
+}
+
+function connected(){ return Object.values(students).filter(s => s.status === 'ok'); }
+
+function pingAll(){
+  connected().forEach(s => s.conn.send({ type:'ping', t: Date.now() }));
+  log(`응답속도 측정 요청 (${connected().length}명)`);
+}
+
+async function sendTestImage(){
+  const blob = await makeTestImage();
+  const buf = await blob.arrayBuffer();
+  const t = Date.now();
+  connected().forEach(s => { s.img = '보내는 중…'; s.conn.send({ type:'testImg', data: buf, mime: blob.type, t }); });
+  log(`테스트 이미지(${kb(blob.size)})를 ${connected().length}명에게 보냈어요.`);
+  renderTable();
+}
+
+function startVote(){
+  voteState = { closed:false };
+  Object.values(students).forEach(s => s.vote = null);
+  connected().forEach(s => s.conn.send({ type:'voteStart' }));
+  log('투표 테스트 시작');
+  updateVoteBox();
+}
+function updateVoteBox(){
+  if (!voteState) return;
+  const list = connected(); const done = list.filter(s => s.vote).length;
+  if (!voteState.closed){
+    $('voteBox').innerHTML = `🗳️ 투표 중: <b>${done}/${list.length}명</b> 완료 (결과는 공개 전까지 숨김)`;
+    if (list.length && done === list.length){ log('전원 투표 완료 → 자동 공개'); revealVote(); }
+  }
+}
+function revealVote(){
+  if (!voteState) return;
+  voteState.closed = true;
+  const list = connected();
+  const a = list.filter(s => s.vote === 'A').length, b = list.filter(s => s.vote === 'B').length;
+  $('voteBox').innerHTML = `📢 결과: A <b>${a}표</b> · B <b>${b}표</b> · 미투표 ${list.length-a-b}명`;
+  list.forEach(s => s.conn.send({ type:'voteResult', a, b }));
+  log(`투표 공개: A ${a} / B ${b}`);
+}
+
+function renderTable(){
+  const arr = Object.values(students);
+  $('sTry').textContent = arr.length;
+  $('sOk').textContent = arr.filter(s => s.status === 'ok').length;
+  $('sFail').textContent = arr.filter(s => s.status === 'fail').length;
+  $('sImg').textContent = arr.filter(s => s.photo).length;
+  if (!arr.length) return;
+  const st = { trying:'<span class="warn">연결 중…</span>', ok:'<span class="ok">성공</span>', fail:'<span class="bad">실패</span>', left:'<span style="color:#999">나감</span>' };
+  $('tbody').innerHTML = arr.map(s => `<tr>
+    <td>${esc(s.name)}</td><td>${st[s.status]}</td>
+    <td>${s.type ? `<span class="${s.type.cls}">${s.type.label}</span>` : '-'}</td>
+    <td>${s.rtt != null ? s.rtt + 'ms' : '-'}</td>
+    <td>${s.img || '-'}</td>
+    <td>${s.photo ? `<img class="thumb" src="${s.photo.url}"> ${kb(s.photo.size)}` : '-'}</td>
+  </tr>`).join('');
+}
+
+// ---------- 학생 ----------
+let sPeer, sConn;
+
+function showStudent(){
+  $('pickMode').classList.add('hidden'); $('student').classList.remove('hidden');
+  $('inCode').focus();
+}
+
+function joinRoom(){
+  const code = $('inCode').value.trim(), name = $('inName').value.trim();
+  if (!/^\d{4}$/.test(code)) return alert('참여 코드 4자리를 입력해 주세요.');
+  if (!name) return alert('이름을 입력해 주세요.');
+  $('joinBtn').disabled = true;
+  $('sBox').classList.remove('hidden');
+  if (peerLibMissing('sStep1')) { $('joinBtn').disabled = false; return; }
+  sPeer = new Peer(undefined, PEER_CONFIG);
+  setTimeout(() => {
+    if (!sPeer.open) { setStep('sStep1', '① 중개 서버 접속: <span class="bad">10초째 응답 없음 ❌</span>'); log('중개 서버 응답 없음(10초)'); }
+  }, 10000);
+
+  sPeer.on('open', () => {
+    setStep('sStep1', '① 중개 서버 접속: <span class="ok">성공 ✅</span>');
+    setStep('sStep2', '② 교사 컴퓨터와 직접 연결: <span class="warn">연결 중…</span>');
+    log('중개 서버 접속 성공, 교사 컴퓨터에 연결 시도');
+    sConn = sPeer.connect(PREFIX + code, { reliable:true, metadata:{ name } });
+    const timer = setTimeout(() => {
+      if (!sConn.open){
+        setStep('sStep2', '② 교사 컴퓨터와 직접 연결: <span class="bad">실패 ❌</span>');
+        result('bad', '❌ 직접 연결이 안 돼요.<br><small>학교망이 기기 간 직접 연결을 막고 있을 가능성이 높아요. 코드가 맞는지도 확인해 주세요.</small>');
+        log('직접 연결 실패(시간 초과)');
+        $('joinBtn').disabled = false;
+      }
+    }, CONNECT_TIMEOUT);
+    sConn.on('open', async () => {
+      clearTimeout(timer);
+      setStep('sStep2', '② 교사 컴퓨터와 직접 연결: <span class="ok">성공 ✅</span>');
+      $('joinBox').classList.add('hidden'); $('sUpload').classList.remove('hidden');
+      log('교사 컴퓨터와 직접 연결 성공');
+      setTimeout(async () => {
+        const t = await connectionType(sConn.peerConnection);
+        result(t.cls, `${t.cls === 'ok' ? '✅' : '⚠️'} 연결 성공 — ${t.label}`);
+      }, 800);
+    });
+    sConn.on('data', onStudentData);
+    sConn.on('close', () => { result('bad', '연결이 끊겼어요.'); log('연결 끊김'); });
+  });
+
+  sPeer.on('error', err => {
+    log('오류: ' + err.type + ' / ' + err.message);
+    if (err.type === 'peer-unavailable'){
+      setStep('sStep2', '② 교사 컴퓨터와 직접 연결: <span class="bad">방을 찾을 수 없어요</span>');
+      result('warn', '코드를 다시 확인해 주세요.');
+    } else if (['network','server-error','socket-error','socket-closed'].includes(err.type)){
+      setStep('sStep1', '① 중개 서버 접속: <span class="bad">실패 ❌</span>');
+      result('bad', '❌ 중개 서버에 접속할 수 없어요.<br><small>학교망이 중개 서버(0.peerjs.com)를 막고 있을 수 있어요.</small>');
+    }
+    $('joinBtn').disabled = false;
+  });
+}
+
+function result(cls, html){ $('sResult').innerHTML = `<div class="big ${cls}">${html}</div>`; }
+
+function onStudentData(d){
+  if (d.type === 'ping') sConn.send({ type:'pong', t: d.t });
+  if (d.type === 'testImg'){
+    const url = URL.createObjectURL(new Blob([d.data], { type: d.mime }));
+    $('recvBox').innerHTML = `<p class="ok" style="margin:14px 0 0">교사 컴퓨터에서 이미지를 받았어요!</p><img id="testImg" src="${url}">`;
+    sConn.send({ type:'imgAck', t: d.t });
+    log('테스트 이미지 받음');
+  }
+  if (d.type === 'voteStart'){
+    $('sVote').innerHTML = `<p style="margin:16px 0 0"><b>투표 테스트</b> — 하나를 골라 주세요</p>
+      <div class="vote"><button onclick="vote('A')">A</button><button class="b" onclick="vote('B')">B</button></div>`;
+  }
+  if (d.type === 'voteResult'){
+    $('sVote').innerHTML = `<div class="big ok">📢 결과: A ${d.a}표 · B ${d.b}표</div>`;
+  }
+}
+
+function vote(choice){
+  sConn.send({ type:'vote', choice });
+  $('sVote').innerHTML = `<div class="big warn">${choice}에 투표했어요. 결과 공개를 기다려 주세요.</div>`;
+  log(`${choice}에 투표`);
+}
+
+async function sendPhoto(){
+  const file = $('inFile').files[0]; if (!file || !sConn?.open) return;
+  $('upStatus').textContent = '사진 줄이는 중…';
+  try{
+    const blob = await compressImage(file);
+    $('upStatus').textContent = `보내는 중… (${kb(file.size)} → ${kb(blob.size)})`;
+    sConn.send({ type:'photo', data: await blob.arrayBuffer(), mime: blob.type });
+    $('upStatus').innerHTML = `<span class="ok">보냈어요! (${kb(blob.size)})</span> 교사 화면에서 확인해 보세요.`;
+    log(`사진 전송 (${kb(file.size)} → ${kb(blob.size)})`);
+  }catch(e){
+    $('upStatus').innerHTML = '<span class="bad">사진을 처리하지 못했어요.</span>';
+    log('사진 처리 오류: ' + e.message);
+  }
+}
+
+$('inCode')?.addEventListener('keydown', e => { if (e.key === 'Enter') $('inName').focus(); });
+$('inName')?.addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+</script>
+</body>
+</html>
