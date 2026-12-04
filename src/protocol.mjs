@@ -27,7 +27,10 @@ export const H2C = Object.freeze({
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 // 제어문자·보이지 않는 문자(줄바꿈 포함) — 이름에 섞이면 화면이 깨질 수 있음
-const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f​-‏ -‮⁠-⁯﻿]/g;
+// (문자 코드 숫자로 범위를 만들어, 파일을 옮기는 과정에서 표기가 바뀌지 않게 함)
+const INVISIBLE_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2060, 0x206f], [0xfeff, 0xfeff]];
+const INVISIBLE_RE = new RegExp(
+  '[' + INVISIBLE_RANGES.map(([a, b]) => String.fromCharCode(a) + '-' + String.fromCharCode(b)).join('') + ']', 'g');
 
 /** 이름 정리: 제어문자 제거, 공백 하나로, 앞뒤 공백 제거, 10자 제한 */
 export function normalizeName(raw) {
