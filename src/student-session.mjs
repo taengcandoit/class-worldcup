@@ -122,7 +122,7 @@ export class StudentSession extends Emitter {
         this.#lastPhoto = null;
         this.#set({ upload: 'sent', uploadError: null });
       } else {
-        // 형식·크기 문제면 같은 사진을 다시 보내도 소용없으므로 다시 보내기 대상에서 뺨
+        // 형식·크기 문제면 같은 사진을 다시 보내도 소용없으므로 다시 보내기 대상에서 뺌
         if (msg.reason === PHOTO_REJECT.INVALID) this.#lastPhoto = null;
         this.#set({ upload: 'error', uploadError: UPLOAD_MESSAGES[msg.reason] ?? UPLOAD_MESSAGES.timeout });
       }
