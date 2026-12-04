@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 반 월드컵 · 학생</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div class="wrap narrow">
+  <h1>🏆 우리 반 월드컵</h1>
+
+  <!-- 참여 -->
+  <form class="card" id="joinForm" autocomplete="off" novalidate>
+    <h2>참여하기</h2>
+    <label for="inCode">참여 코드</label>
+    <input type="text" id="inCode" class="code-input" inputmode="numeric" maxlength="4" placeholder="0000" required>
+    <label for="inName">이름</label>
+    <input type="text" id="inName" maxlength="10" placeholder="이름을 적어 주세요" required>
+    <button type="submit" class="big" id="joinBtn" style="margin-top:16px">들어가기</button>
+    <div id="joinMsg" class="msg bad hidden" role="alert"></div>
+  </form>
+
+  <!-- 참여 후 -->
+  <div id="main" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div><span class="sub">참여 이름</span><div class="status-big" id="myName"></div></div>
+        <div class="spacer"></div>
+        <span class="badge" id="connBadge"><span class="dot"></span><span>연결 중</span></span>
+      </div>
+      <div id="connMsg" class="msg warn hidden" role="status"></div>
+    </div>
+
+    <div class="card" id="uploadCard">
+      <div id="phaseInfo"></div>
+      <img id="preview" class="preview hidden" alt="내가 고른 작품">
+      <div id="uploadMsg" class="msg hidden" role="status"></div>
+      <div class="row" style="margin-top:14px">
+        <label class="btn big file-btn" id="pickBtn" style="margin:0">
+          <span id="pickLabel">📷 작품 사진 고르기</span>
+          <input type="file" id="inFile" accept="image/*">
+        </label>
+        <button type="button" class="big ghost hidden" id="retryBtn">🔁 다시 보내기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 끝난 상태(방 종료·다른 창·연결 실패) -->
+  <div id="ended" class="card hidden">
+    <div class="status-big" id="endedTitle"></div>
+    <p class="sub" id="endedText"></p>
+    <button type="button" class="big" id="rejoinBtn">다시 참여하기</button>
+  </div>
+
+  <div class="footer">by.아기강최</div>
+</div>
+<script type="module" src="src/student-app.mjs"></script>
+</body>
+</html>

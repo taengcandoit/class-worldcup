@@ -22,7 +22,24 @@ export const H2C = Object.freeze({
   PING: 'ping',       // { t }                  연결 확인
   CLOSED: 'closed',   // {}                     방 종료
   REPLACED: 'replaced', // {}                   같은 학생이 다른 창에서 들어와 이 창은 연결 해제
+  SYNC: 'sync',       // { phase, submitted }   현재 단계와 내 작품 제출 여부(접속·변경 때마다)
+  PHOTO_RESULT: 'photo-result', // { ok, reason? }  사진 받음/거절
 });
+
+/** 진행 단계 */
+export const PHASES = Object.freeze({
+  SUBMIT: 'submit',   // 작품 제출 받는 중
+  CLOSED: 'closed',   // 제출 마감(토너먼트 준비)
+});
+
+/** 사진이 거절된 이유 */
+export const PHOTO_REJECT = Object.freeze({
+  CLOSED: 'closed',   // 제출 마감됨
+  INVALID: 'invalid', // 형식·크기 문제
+});
+
+/** 사진 검사에서 나오는 거절 이유들 */
+export const PHOTO_INVALID_REASONS = Object.freeze(['bad-mime', 'no-data', 'too-big']);
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 

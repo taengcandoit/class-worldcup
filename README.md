@@ -9,11 +9,20 @@
 - 연결 중개는 무료 공개 PeerJS 서버를 사용합니다.
 - 배포: Vercel (정적 사이트, 빌드 설정 없음)
 
-## 현재 단계
-- `index.html` — 학교 와이파이에서 P2P 연결이 되는지 확인하는 **연결 테스트 페이지** (이슈 #1, 학교 와이파이 연결 확인 완료)
-- `src/tournament.mjs` — 토너먼트 로직: 대진 생성, 부전승 규칙, 투표 결과 검증 (이슈 #3)
-- `src/protocol.mjs` — 교사↔학생 메시지 규약과 학생 메시지 검사 (이슈 #4)
-- `src/net.mjs` — P2P 통신: 교사 `Host`(방 코드, 학생 목록, 연결 확인) / 학생 `Client`(참여, 자동 재접속) (이슈 #4)
+## 화면
+- `index.html` — 첫 화면(선생님 / 학생 선택). `?code=1234`로 들어오면 학생 화면으로 바로 이동
+- `teacher.html` — 선생님: 참여 코드, 접속·제출 현황, 제출한 작품, 아직 안 낸 학생, 제출 마감/다시 받기, 방 닫기
+- `student.html` — 학생: 코드·이름으로 참여, 작품 사진 올리기(자동 압축), 다시 내면 교체
+- `test.html` — 학교 와이파이 P2P 연결 테스트
+
+## 코드
+- `src/tournament.mjs` — 토너먼트 로직: 대진 생성, 부전승 규칙, 투표 결과 검증 (#3)
+- `src/protocol.mjs` — 교사↔학생 메시지 규약과 학생 메시지 검사 (#4, #5)
+- `src/net.mjs` — P2P 통신: 교사 `Host` / 학생 `Client` (#4)
+- `src/submissions.mjs` — 제출 작품 관리: 1인 1작품, 교체, 마감 (#5)
+- `src/teacher-session.mjs`, `src/student-session.mjs` — 화면 뒤 진행 로직(화면 코드와 분리해 테스트) (#5)
+- `src/image.mjs` — 사진 줄이기: 긴 변 1280px, WebP(안 되면 JPEG), 회전 정보 반영, 투명 배경은 흰색 (#5)
+- `src/teacher-app.mjs`, `src/student-app.mjs`, `src/ui.mjs` — 화면 그리기
 
 ## 연결 규칙
 - 학생 기기마다 고유 ID를 브라우저에 저장 → 새로고침·와이파이 끊김 후 다시 들어와도 같은 학생
@@ -36,8 +45,11 @@
 
 로컬에서 검사하기:
 ```
-node scripts/check-html.mjs
-node --test tests/*.test.mjs
+node scripts/check-html.mjs        # HTML·모듈 문법 검사
+node --test tests/*.test.mjs       # 단위 테스트
+node tests/e2e/run.mjs /tmp/e2e    # 실제 크롬 테스트(Playwright 필요, 사진 폴더 필요)
 ```
+브라우저 테스트는 인터넷 없이 돌도록 PeerJS 대신 `tests/e2e/fake-peerjs.js`를 끼워 넣고,
+교사 1명과 학생 여러 명을 서로 다른 기기처럼 띄워 참여·업로드·마감·재접속·방 닫기를 확인합니다.
 
 by.아기강최

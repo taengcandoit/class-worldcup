@@ -1,0 +1,240 @@
+// 실제 크롬으로 교사 1명 + 학생 여러 명(서로 다른 기기처럼) 진행해 보는 테스트
+// 사용법(이 저장소 폴더에서): node tests/e2e/run.mjs [사진 폴더]
+// - 인터넷 없이 돌도록 PeerJS 대신 가짜 연결 도구(fake-peerjs.js)를 끼워 넣음
+// - 사진 폴더에 big.jpg, tall.jpg, drawing.png, photo.heic, notes.txt 필요
+import { createRequire } from 'node:module';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+let playwright;
+try { playwright = require('playwright'); } catch { playwright = require('/opt/npm-tools/node_modules/playwright'); }
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..');
+const photos = process.argv[2] ?? '/tmp/e2e';
+const shots = join(photos, 'shots');
+mkdirSync(shots, { recursive: true });
+const PORT = 8765;
+const BASE = `http://localhost:${PORT}`;
+const fakePeer = readFileSync(join(here, 'fake-peerjs.js'), 'utf8');
+
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 800));
+
+const browser = await playwright.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const pages = [];          // 모든 페이지(메시지 전달 대상)
+const errors = [];         // 페이지 오류 모음
+const queues = new Map();  // 페이지별 전달 순서 보장
+
+async function newDevice(label, viewport = { width: 420, height: 860 }) {
+  const ctx = await browser.newContext({ viewport });
+  await ctx.route('https://unpkg.com/**', route => route.fulfill({ contentType: 'text/javascript', body: fakePeer }));
+  await ctx.exposeBinding('__relay', async (_src, raw) => {
+    for (const p of pages) {
+      if (p.isClosed()) continue;
+      const prev = queues.get(p) ?? Promise.resolve();
+      const next = prev.then(() => p.evaluate(m => window.__relayRecv && window.__relayRecv(m), raw)).catch(() => {});
+      queues.set(p, next);
+    }
+  });
+  ctx.label = label;
+  return ctx;
+}
+async function open(ctx, path, name) {
+  const page = await ctx.newPage();
+  page.label = name;
+  page.on('pageerror', e => errors.push(`[${name}] ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') errors.push(`[${name}] console: ${m.text()}`); });
+  pages.push(page);
+  await page.goto(BASE + path);
+  return page;
+}
+const text = (page, sel) => page.locator(sel).innerText();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, ms = 10000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try { if (await fn()) return; } catch (e) { last = e; }
+    await wait(100);
+  }
+  throw new Error(`시간 초과: ${what}${last ? ' / ' + last.message : ''}`);
+}
+let step = 0;
+const ok = msg => console.log(`✅ ${++step}. ${msg}`);
+
+try {
+  // ── 교사 ──
+  const tctx = await newDevice('교사', { width: 1280, height: 900 });
+  const teacher = await open(tctx, '/teacher.html', '교사');
+  await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드 표시');
+  const code = await text(teacher, '#code');
+  ok(`교사 방 만들기 → 코드 ${code}`);
+
+  // ── 첫 화면 → 학생 화면(코드 주소) ──
+  const s1ctx = await newDevice('학생1');
+  const s1 = await open(s1ctx, `/?code=${code}`, '학생1');
+  await s1.waitForURL(/student\.html\?code=/);
+  assert.equal(await s1.inputValue('#inCode'), code);
+  ok('첫 화면에서 코드 주소로 들어오면 학생 화면 + 코드 자동 입력');
+
+  // 이름 없이 들어가기 → 안내
+  await s1.click('#joinBtn');
+  await until(async () => (await text(s1, '#joinMsg')).includes('이름'), '이름 안내');
+  await s1.fill('#inName', '김민수');
+  await s1.click('#joinBtn');
+  await until(async () => await s1.locator('#main').isVisible(), '학생1 참여');
+  await until(async () => (await text(s1, '#phaseInfo')).includes('작품 사진을 올려 주세요'), '학생1 제출 안내');
+  assert.equal(await text(s1, '#myName'), '김민수');
+  await until(async () => (await text(teacher, '#statOnline')) === '1', '교사 접속 수 1');
+  ok('학생1 참여 → 교사 화면 접속 1명, "아직 안 낸 학생"에 표시');
+
+  // 큰 사진 → 압축 후 전송
+  await s1.setInputFiles('#inFile', join(photos, 'big.jpg'));
+  await until(async () => (await text(s1, '#uploadMsg')).includes('도착했어요'), '학생1 사진 도착', 20000);
+  await until(async () => (await text(teacher, '#statSubmitted')) === '1', '교사 제출 1');
+  const t1 = teacher.locator('.tile img').first();
+  await until(async () => (await t1.evaluate(img => img.naturalWidth)) > 0, '교사 썸네일 로드');
+  const nat = await t1.evaluate(img => [img.naturalWidth, img.naturalHeight]);
+  assert.deepEqual(nat, [1280, 960]);
+  ok(`큰 사진(6.6MB, 4032×3024) → 1280×960으로 줄여 전송, 교사 화면에 표시`);
+  await s1.screenshot({ path: join(shots, '1-student-sent.png'), fullPage: true });
+
+  // ── 학생2: 같은 이름 ──
+  const s2ctx = await newDevice('학생2');
+  const s2 = await open(s2ctx, `/student.html?code=${code}`, '학생2');
+  await s2.fill('#inName', '김민수');
+  await s2.click('#joinBtn');
+  await until(async () => await s2.locator('#main').isVisible(), '학생2 참여');
+  assert.equal(await text(s2, '#myName'), '김민수(2)');
+  ok('같은 이름 → "김민수(2)"로 구분');
+
+  // 사진이 아닌 파일, 아이폰 HEIC
+  await s2.setInputFiles('#inFile', join(photos, 'notes.txt'));
+  await until(async () => (await text(s2, '#uploadMsg')).includes('사진(이미지) 파일만'), '이미지 아님 안내');
+  await s2.setInputFiles('#inFile', join(photos, 'photo.heic'));
+  await until(async () => (await text(s2, '#uploadMsg')).includes('HEIC'), 'HEIC 안내');
+  assert.equal(await text(teacher, '#statSubmitted'), '1');
+  ok('사진이 아닌 파일·아이폰 HEIC → 안내 문구, 교사에게 보내지 않음');
+
+  // 투명 그림
+  await s2.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await until(async () => (await text(s2, '#uploadMsg')).includes('도착했어요'), '학생2 사진 도착', 20000);
+  await until(async () => (await text(teacher, '#statSubmitted')) === '2', '교사 제출 2');
+  ok('투명 배경 그림(PNG) 전송');
+
+  // 학생1 다시 내기 → 교체
+  const before = await t1.getAttribute('src');
+  await s1.setInputFiles('#inFile', join(photos, 'tall.jpg'));
+  await until(async () => (await teacher.locator('.tile img').first().getAttribute('src')) !== before, '교사 썸네일 교체', 20000);
+  assert.equal(await text(teacher, '#statSubmitted'), '2');
+  const nat2 = await teacher.locator('.tile img').first().evaluate(img => [img.naturalWidth, img.naturalHeight]);
+  assert.deepEqual(nat2, [960, 1280]);
+  assert.match(await text(s1, '#pickLabel'), /다른 사진으로 바꾸기/);
+  ok('다시 내면 교체(작품 수 그대로 2), 세로 사진 비율 유지(960×1280), 첫 작품 순서 유지');
+
+  // 이름에 HTML
+  const s3ctx = await newDevice('학생3');
+  const s3 = await open(s3ctx, `/student.html?code=${code}`, '학생3');
+  await s3.fill('#inName', '<b>굵게</b>');
+  await s3.click('#joinBtn');
+  await until(async () => await s3.locator('#main').isVisible(), '학생3 참여');
+  await until(async () => (await teacher.locator('#waiting .chip').count()) === 1, '안 낸 학생 1명');
+  assert.equal(await teacher.locator('#waiting .chip').innerText(), '<b>굵게</b>');
+  assert.equal(await teacher.locator('#waiting b').count(), 0);
+  ok('이름에 HTML을 넣어도 글자 그대로 표시(화면이 깨지지 않음)');
+
+  // ── 제출 마감 ──
+  await teacher.click('#closeBtn');
+  await until(async () => (await text(s3, '#phaseInfo')).includes('제출이 마감됐어요'), '학생3 마감 표시');
+  assert.equal(await s3.locator('#pickBtn').isVisible(), false);
+  await until(async () => (await text(s1, '#phaseInfo')).includes('잘 제출됐어요'), '학생1 마감+제출됨');
+  ok('제출 마감 → 학생 화면에 마감 표시, 사진 고르기 숨김, 낸 학생은 "잘 제출됐어요"');
+  await teacher.screenshot({ path: join(shots, '2-teacher-closed.png'), fullPage: true });
+  await s3.screenshot({ path: join(shots, '3-student-closed.png'), fullPage: true });
+  await teacher.click('#reopenBtn');
+  await until(async () => (await text(s3, '#phaseInfo')).includes('작품 사진을 올려 주세요'), '다시 받기');
+  ok('제출 다시 받기 → 학생 화면 원래대로');
+
+  // ── 연결 끊김 → 자동 재접속 ──
+  await s1.evaluate(() => window.__fakeDropAll());
+  await until(async () => (await text(s1, '#connBadge')).includes('다시 연결 중'), '재접속 표시', 5000);
+  await until(async () => (await text(s1, '#connBadge')).includes('연결됨'), '재접속 완료', 15000);
+  await until(async () => (await text(s1, '#phaseInfo')).includes('작품을 냈어요'), '재접속 후 제출 상태');
+  assert.equal(await text(teacher, '#statSubmitted'), '2');
+  await until(async () => (await text(teacher, '#statOnline')) === '3', '교사 접속 3');
+  ok('와이파이 끊김 → "다시 연결 중" → 자동 재접속, 같은 학생·제출 상태 유지');
+
+  // ── 학생2 새로고침 ──
+  await s2.reload();
+  assert.equal(await s2.inputValue('#inName'), '김민수');
+  await s2.click('#joinBtn');
+  await until(async () => (await text(s2, '#phaseInfo')).includes('작품을 냈어요'), '새로고침 후 제출 상태');
+  assert.equal(await text(s2, '#myName'), '김민수(2)');
+  await until(async () => (await text(teacher, '#statOnline')) === '3', '교사 접속 3(중복 없음)');
+  ok('새로고침 → 이름·코드 자동 입력, 다시 들어가면 같은 학생("김민수(2)")·제출 완료');
+
+  // ── 같은 기기 다른 창 ──
+  const s1b = await open(s1ctx, `/student.html?code=${code}`, '학생1-다른창');
+  await s1b.click('#joinBtn');
+  await until(async () => await s1b.locator('#main').isVisible(), '다른 창 참여');
+  await until(async () => (await text(s1, '#endedTitle')).includes('다른 창에서 참여 중'), '옛 창 안내');
+  await wait(4000);
+  assert.ok((await text(s1, '#endedTitle')).includes('다른 창에서 참여 중'), '옛 창이 다시 연결을 빼앗지 않음');
+  assert.ok(await s1b.locator('#main').isVisible());
+  ok('같은 기기에서 창을 하나 더 열면 옛 창은 안내 후 멈춤(서로 연결을 빼앗지 않음)');
+
+  // ── 방 닫기 ──
+  teacher.once('dialog', d => d.accept());
+  await teacher.click('#endBtn');
+  await until(async () => (await text(s2, '#endedTitle')).includes('방을 닫았어요'), '학생 방 종료 표시');
+  assert.equal(await s2.locator('#rejoinBtn').isVisible(), false);
+  ok('방 닫기 → 학생 화면 "선생님이 방을 닫았어요"');
+  await s2.screenshot({ path: join(shots, '4-student-ended.png'), fullPage: true });
+
+  // ── 연결 서버 장애 ──
+  const s4ctx = await newDevice('학생4');
+  await s4ctx.addInitScript(() => { window.addEventListener('DOMContentLoaded', () => { if (window.__fakeNet) window.__fakeNet.serverDown = true; }); });
+  const s4 = await open(s4ctx, `/student.html?code=${code}`, '학생4');
+  await s4.fill('#inName', '나');
+  await s4.click('#joinBtn');
+  await until(async () => (await text(s4, '#joinMsg')).includes('연결 서버에 접속할 수 없어요'), '서버 장애 안내', 15000);
+  assert.equal(await s4.isEnabled('#joinBtn'), true);
+  ok('연결 서버 장애 → 안내, 다시 누를 수 있음');
+
+  // 없는 방
+  const s5 = await open(await newDevice('학생5'), '/student.html?code=0000', '학생5');
+  await s5.fill('#inName', '다');
+  await s5.click('#joinBtn');
+  await until(async () => (await text(s5, '#joinMsg')).includes('방을 찾을 수 없어요'), '없는 방 안내');
+  ok('없는 코드 → "방을 찾을 수 없어요"');
+
+  await teacher.screenshot({ path: join(shots, '5-teacher-final.png'), fullPage: true });
+
+  // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
+  const s6ctx = await browser.newContext();
+  await s6ctx.route('https://unpkg.com/**', r => r.abort());
+  const s6 = await s6ctx.newPage();
+  await s6.goto(`${BASE}/student.html?code=1234`);
+  await s6.fill('#inName', '라');
+  await s6.click('#joinBtn');
+  await until(async () => (await text(s6, '#joinMsg')).includes('연결 도구를 불러오지 못했어요'), '도구 없음 안내');
+  ok('연결 도구(PeerJS)를 못 불러오면 안내');
+
+  const realErrors = errors.filter(e => !/Failed to load resource/.test(e));
+  assert.deepEqual(realErrors, [], '페이지 오류 없음');
+  ok('모든 창에서 스크립트 오류 없음');
+  console.log(`\n브라우저 테스트 ${step}개 통과`);
+} catch (e) {
+  console.error('\n❌ 실패:', e.message);
+  if (errors.length) console.error('페이지 오류:', errors);
+  for (const p of pages) { if (!p.isClosed()) await p.screenshot({ path: join(shots, `fail-${p.label}.png`), fullPage: true }).catch(() => {}); }
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.kill();
+}
