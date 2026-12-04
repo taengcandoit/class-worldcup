@@ -1,0 +1,85 @@
+/* 우리 반 월드컵 — 공통 스타일 */
+:root {
+  --bg: #f6f4ef; --card: #fff; --ink: #222; --sub: #6b6b6b; --line: #e7e3da;
+  --main: #4b5bdc; --main-ink: #fff; --ok: #1f9d55; --bad: #d64545; --warn: #c27c00;
+  --a: #4b5bdc; --b: #e0566b;
+  --radius: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  background: var(--bg); color: var(--ink); line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
+.wrap.narrow { max-width: 520px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+.sub { color: var(--sub); }
+.card { background: var(--card); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+.hidden { display: none !important; }
+
+button, .btn {
+  font: inherit; border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer;
+  background: var(--main); color: var(--main-ink); font-weight: 700; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+button:disabled { background: #c4c4c4; cursor: not-allowed; }
+button.ghost, .btn.ghost { background: #ecebe7; color: #333; }
+button.danger { background: var(--bad); }
+button.big, .btn.big { font-size: 20px; padding: 18px 22px; width: 100%; }
+
+label { display: block; font-weight: 700; margin: 12px 0 6px; }
+input[type=text] {
+  font: inherit; font-size: 20px; padding: 12px 14px; border: 2px solid var(--line);
+  border-radius: 12px; width: 100%; background: #fff;
+}
+input[type=text]:focus { outline: none; border-color: var(--main); }
+input.code-input { letter-spacing: 10px; text-align: center; font-weight: 800; font-size: 28px; }
+
+.msg { padding: 12px 14px; border-radius: 12px; margin-top: 12px; }
+.msg.bad { background: #fdeaea; color: #a32626; }
+.msg.ok { background: #e6f6ec; color: #17693b; }
+.msg.warn { background: #fff4dc; color: #7a5200; }
+.msg.info { background: #eef0ff; color: #2f3b9b; }
+
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 4px 10px; border-radius: 999px; background: #ecebe7; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #aaa; display: inline-block; }
+.dot.on { background: var(--ok); }
+.dot.wait { background: var(--warn); }
+
+.footer { text-align: center; color: #aaa; font-size: 12px; margin-top: 30px; }
+
+/* 첫 화면 */
+.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.choose a { display: block; text-align: center; padding: 36px 16px; border-radius: var(--radius); background: #fff; color: var(--ink); text-decoration: none; font-size: 22px; font-weight: 800; border: 2px solid var(--line); }
+.choose a:hover { border-color: var(--main); }
+.choose a small { display: block; font-size: 14px; font-weight: 400; color: var(--sub); margin-top: 6px; }
+@media (max-width: 480px) { .choose { grid-template-columns: 1fr; } }
+
+/* 학생: 사진 */
+.preview { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 12px; background: #f0eee9; margin-top: 12px; }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.status-big { font-size: 22px; font-weight: 800; }
+
+/* 교사: 코드 */
+.code-big { font-size: clamp(48px, 10vw, 96px); font-weight: 900; letter-spacing: .15em; color: var(--main); text-align: center; line-height: 1.1; }
+.join-url { text-align: center; color: var(--sub); word-break: break-all; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
+.stats div { background: #f3f2ee; border-radius: 12px; padding: 10px; }
+.stats b { display: block; font-size: 28px; }
+
+/* 교사: 작품 목록 */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: #f3f2ee; border-radius: 12px; overflow: hidden; position: relative; }
+.tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #e6e3dc; }
+.tile .name { padding: 6px 10px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.tile .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 4px 10px; border-radius: 999px; background: #ecebe7; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.btn.disabled { background: #c4c4c4; cursor: not-allowed; }
+.btn.disabled input[type=file] { pointer-events: none; }

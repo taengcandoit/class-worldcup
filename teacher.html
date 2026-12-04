@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 반 월드컵 · 선생님</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="margin-bottom:12px">
+    <h1>🏆 우리 반 월드컵</h1>
+    <div class="spacer"></div>
+    <button type="button" class="ghost" id="endBtn" disabled>방 닫기</button>
+  </div>
+
+  <div class="card">
+    <div class="sub" style="text-align:center">참여 코드</div>
+    <div class="code-big" id="code">····</div>
+    <div class="join-url" id="joinUrl">방을 만드는 중…</div>
+    <div id="startMsg" class="msg bad hidden" role="alert"></div>
+    <div style="text-align:center"><button type="button" id="retryStart" class="hidden" style="margin-top:12px">다시 시도</button></div>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div><b id="statOnline">0</b>접속한 학생</div>
+      <div><b id="statSubmitted">0</b>제출한 작품</div>
+      <div><b id="statPhase">제출 중</b>단계</div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" id="closeBtn" disabled>📥 제출 마감</button>
+      <button type="button" class="ghost hidden" id="reopenBtn">제출 다시 받기</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>제출한 작품</h2>
+    <div class="grid" id="grid"></div>
+    <p class="sub" id="emptyGrid">아직 제출한 작품이 없어요.</p>
+  </div>
+
+  <div class="card">
+    <h2>아직 안 낸 학생</h2>
+    <div class="chips" id="waiting"></div>
+    <p class="sub" id="emptyWaiting">모두 냈거나 아직 들어온 학생이 없어요.</p>
+  </div>
+
+  <div class="footer">by.아기강최</div>
+</div>
+<script type="module" src="src/teacher-app.mjs"></script>
+</body>
+</html>
