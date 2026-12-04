@@ -156,7 +156,7 @@ test('보내는 중 연결이 끊기면 실패 표시, 다시 연결되면 다�
   const s = await student(code, '가');
   net.silence([...net.peers.values()].at(-1).conns.find(x => x.open)); // 사진이 도착하지 않음
   s.sendPhoto(photo(10));
-  await clock.advance(17000);                          // 학생 쪽이 끊김을 알아채
+  await clock.advance(17000);                          // 학생 쪽이 끊김을 알아챔
   assert.equal(s.state.upload, 'error');
   assert.equal(s.state.uploadError, UPLOAD_MESSAGES.disconnected);
   await clock.advance(5000);                           // 자동 재접속
