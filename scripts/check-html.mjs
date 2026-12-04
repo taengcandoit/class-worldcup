@@ -37,5 +37,20 @@ for (const file of files) {
   });
 }
 
+// 화면에서 불러오는 모듈 파일(src/*.mjs)도 문법 검사
+let modules = 0;
+if (process.argv.length <= 2) {
+  for (const name of readdirSync('src')) {
+    if (!name.endsWith('.mjs')) continue;
+    modules++;
+    try {
+      execFileSync(process.execPath, ['--check', join('src', name)], { stdio: 'pipe' });
+    } catch (e) {
+      failed++;
+      console.error(`❌ src/${name}\n${e.stderr?.toString() || e.message}`);
+    }
+  }
+}
+
 if (failed) { console.error(`\n문법 오류 ${failed}건`); process.exit(1); }
-console.log(`\n검사한 HTML ${files.length}개 — 문법 오류 없음`);
+console.log(`\n검사한 HTML ${files.length}개, 모듈 ${modules}개 — 문법 오류 없음`);
