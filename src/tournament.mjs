@@ -163,3 +163,20 @@ export function totalMatches(entryCount) {
 export function playedMatches(state) {
   return state.rounds.reduce((n, r) => n + r.matches.filter(m => m.winner !== null).length, 0);
 }
+
+/** 지금까지 탈락한 작품 ID들 */
+export function eliminatedIds(state) {
+  const out = new Set();
+  for (const r of state.rounds) for (const m of r.matches) {
+    if (m.winner !== null) out.add(m.winner === m.a ? m.b : m.a);
+  }
+  return out;
+}
+
+/** 첫 대진표 순서대로 매긴 번호(익명일 때 "작품 3"처럼 씀) — 1부터, 없으면 0 */
+export function entryNumber(state, id) {
+  const r1 = state.rounds[0];
+  if (!r1) return state.entries.indexOf(id) + 1;
+  const order = [...r1.matches.flatMap(m => [m.a, m.b]), ...(r1.bye !== null ? [r1.bye] : [])];
+  return order.indexOf(id) + 1;
+}
