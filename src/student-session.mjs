@@ -25,6 +25,7 @@ export const UPLOAD_MESSAGES = Object.freeze({
  *  - upload     : 'idle' | 'sending' | 'sent' | 'error'
  *  - uploadError: 오류 문구
  *  - notice     : 선생님 쪽에서 생긴 일 안내(예: 작품 삭제) | null
+ *  - play       : 토너먼트 진행 화면(글자 정보) | null — phase가 play·done일 때
  *
  * 이벤트 'change' (state)
  */
@@ -34,7 +35,7 @@ export class StudentSession extends Emitter {
   #uploadTimeoutMs;
   #uploadTimer = null;
   #lastPhoto = null;
-  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null, notice: null };
+  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null, notice: null, play: null };
 
   constructor({ client, timers = realTimers, uploadTimeoutMs = 30000 }) {
     super();
@@ -125,7 +126,14 @@ export class StudentSession extends Emitter {
         });
       }
       if (submitted) patch.notice = null;
+      if (phase !== PHASES.PLAY && phase !== PHASES.DONE) patch.play = null;
       this.#set(patch);
+      return;
+    }
+    if (msg.type === H2C.PLAY) {
+      const v = msg.view;
+      const ok = v && typeof v === 'object' && ['match', 'bye', 'champion'].includes(v.kind);
+      this.#set({ play: ok ? v : null });
       return;
     }
     if (msg.type === H2C.PHOTO_RESULT) {
