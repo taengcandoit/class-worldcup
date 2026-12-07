@@ -42,7 +42,7 @@ export const ERROR_MESSAGES = Object.freeze({
   'offline': '연결이 끊겼어요. 다시 참여하기를 눌러 주세요.',
 });
 
-class Emitter {
+export class Emitter {
   #handlers = new Map();
   on(event, fn) {
     if (!this.#handlers.has(event)) this.#handlers.set(event, new Set());
