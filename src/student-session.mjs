@@ -12,6 +12,8 @@ export const UPLOAD_MESSAGES = Object.freeze({
   timeout: '사진을 보내지 못했어요. 다시 보내기를 눌러 주세요.',
   disconnected: '연결이 끊겨서 사진을 보내지 못했어요. 연결되면 다시 보내 주세요.',
   offline: '선생님 컴퓨터와 연결되어 있지 않아요.',
+  removed: '선생님이 작품을 지웠어요. 다른 사진으로 다시 올려 주세요.',
+  removedClosed: '선생님이 작품을 지웠어요.',
 });
 
 /**
@@ -22,6 +24,7 @@ export const UPLOAD_MESSAGES = Object.freeze({
  *  - submitted  : 교사가 내 작품을 가지고 있는지(교사 기준 사실)
  *  - upload     : 'idle' | 'sending' | 'sent' | 'error'
  *  - uploadError: 오류 문구
+ *  - notice     : 선생님 쪽에서 생긴 일 안내(예: 작품 삭제) | null
  *
  * 이벤트 'change' (state)
  */
@@ -31,7 +34,7 @@ export class StudentSession extends Emitter {
   #uploadTimeoutMs;
   #uploadTimer = null;
   #lastPhoto = null;
-  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null };
+  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null, notice: null };
 
   constructor({ client, timers = realTimers, uploadTimeoutMs = 30000 }) {
     super();
@@ -89,7 +92,7 @@ export class StudentSession extends Emitter {
       this.#set({ upload: 'error', uploadError: UPLOAD_MESSAGES.offline });
       return false;
     }
-    this.#set({ upload: 'sending', uploadError: null });
+    this.#set({ upload: 'sending', uploadError: null, notice: null });
     this.#uploadTimer = this.#timers.setTimeout(() => {
       this.#uploadTimer = null;
       if (this.state.upload === 'sending') this.#set({ upload: 'error', uploadError: UPLOAD_MESSAGES.timeout });
@@ -112,7 +115,17 @@ export class StudentSession extends Emitter {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === H2C.SYNC) {
       const phase = Object.values(PHASES).includes(msg.phase) ? msg.phase : this.state.phase;
-      this.#set({ phase, submitted: msg.submitted === true });
+      const submitted = msg.submitted === true;
+      const patch = { phase, submitted };
+      // 냈던 작품이 사라짐 = 선생님이 지움(보내는 중이 아닐 때만)
+      if (this.state.submitted && !submitted && this.state.upload !== 'sending') {
+        Object.assign(patch, {
+          notice: phase === PHASES.SUBMIT ? UPLOAD_MESSAGES.removed : UPLOAD_MESSAGES.removedClosed,
+          upload: 'idle', uploadError: null,
+        });
+      }
+      if (submitted) patch.notice = null;
+      this.#set(patch);
       return;
     }
     if (msg.type === H2C.PHOTO_RESULT) {
