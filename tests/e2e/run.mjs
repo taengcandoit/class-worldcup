@@ -73,7 +73,8 @@ try {
   const teacher = await open(tctx, '/teacher.html', '교사');
   await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드 표시');
   const code = await text(teacher, '#code');
-  ok(`교사 방 만들기 → 코드 ${code}`);
+  assert.equal(await teacher.isDisabled('#makeBtn'), true);
+  ok(`교사 방 만들기 → 코드 ${code}, 작품이 없으면 "토너먼트 만들기" 비활성`);
 
   // ── 첫 화면 → 학생 화면(코드 주소) ──
   const s1ctx = await newDevice('학생1');
@@ -137,6 +138,27 @@ try {
   assert.match(await text(s1, '#pickLabel'), /다른 사진으로 바꾸기/);
   ok('다시 내면 교체(작품 수 그대로 2), 세로 사진 비율 유지(960×1280), 첫 작품 순서 유지');
 
+  // ── 작품 크게 보기·삭제 ──
+  await teacher.locator('.tile').first().click();
+  await until(async () => await teacher.locator('#lightbox').isVisible(), '크게 보기 열림');
+  assert.equal(await text(teacher, '#lbName'), '김민수');
+  assert.equal(await text(teacher, '#lbIndex'), '1 / 2');
+  await teacher.keyboard.press('ArrowRight');
+  await until(async () => (await text(teacher, '#lbName')) === '김민수(2)', '다음 작품');
+  await teacher.screenshot({ path: join(shots, '6-teacher-lightbox.png') });
+  teacher.once('dialog', d => d.accept());
+  await teacher.click('#lbDelete');
+  await until(async () => (await text(teacher, '#statSubmitted')) === '1', '삭제 후 제출 1');
+  await until(async () => (await text(teacher, '#lbName')) === '김민수', '삭제 후 남은 작품 보기');
+  await until(async () => (await text(s2, '#uploadMsg')).includes('선생님이 작품을 지웠어요'), '학생2 삭제 안내');
+  assert.match(await text(s2, '#phaseInfo'), /작품 사진을 올려 주세요/);
+  await teacher.keyboard.press('Escape');
+  await until(async () => !(await teacher.locator('#lightbox').isVisible()), '크게 보기 닫힘');
+  await s2.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await until(async () => (await text(teacher, '#statSubmitted')) === '2', '학생2 다시 제출');
+  await until(async () => !(await text(s2, '#uploadMsg')).includes('지웠어요'), '삭제 안내 사라짐');
+  ok('작품 크게 보기(←→·Esc) → 삭제하면 학생 화면에 "선생님이 작품을 지웠어요" → 다시 올리면 안내 사라짐');
+
   // 이름에 HTML
   const s3ctx = await newDevice('학생3');
   const s3 = await open(s3ctx, `/student.html?code=${code}`, '학생3');
@@ -187,6 +209,54 @@ try {
   assert.ok((await text(s1, '#endedTitle')).includes('다른 창에서 참여 중'), '옛 창이 다시 연결을 빼앗지 않음');
   assert.ok(await s1b.locator('#main').isVisible());
   ok('같은 기기에서 창을 하나 더 열면 옛 창은 안내 후 멈춤(서로 연결을 빼앗지 않음)');
+
+  // ── 진행 설정 ──
+  const seg = (key, value) => teacher.locator(`#settingsCard button[data-set="${key}"][data-value="${value}"]`);
+  assert.equal(await seg('anonymous', 'false').getAttribute('aria-checked'), 'true');
+  assert.equal(await teacher.locator('#voteSecondsRow').isVisible(), false);
+  await seg('anonymous', 'true').click();
+  await seg('mode', 'vote').click();
+  await until(async () => await teacher.locator('#voteSecondsRow').isVisible(), '투표 시간 표시');
+  await seg('voteSeconds', '30').click();
+  assert.equal(await seg('voteSeconds', '30').getAttribute('aria-checked'), 'true');
+  assert.match(await text(teacher, '#settingsHint'), /30초/);
+  const saved = JSON.parse(await teacher.evaluate(() => localStorage.getItem('class-wc-settings')));
+  assert.deepEqual(saved, { anonymous: true, mode: 'vote', voteSeconds: 30 });
+  ok('진행 설정(익명·학생 투표·30초) 선택 → 화면 안내 바뀜, 다음에도 쓰도록 저장');
+
+  // ── 토너먼트 만들기 ──
+  await s3.setInputFiles('#inFile', join(photos, 'big.jpg'));
+  await until(async () => (await text(teacher, '#statSubmitted')) === '3', '작품 3개');
+  await teacher.click('#makeBtn');
+  await until(async () => await teacher.locator('#previewView').isVisible(), '대진표 미리보기');
+  assert.equal(await teacher.locator('#collectView').isVisible(), false);
+  assert.equal(await teacher.locator('#bracket .match:not(.bye)').count(), 1);
+  assert.equal(await teacher.locator('#bracket .match.bye').count(), 1);
+  const names = await teacher.locator('#bracket .entry-name').allInnerTexts();
+  assert.deepEqual([...names].sort(), ['작품 1', '작품 2', '작품 3']);
+  assert.match(await text(teacher, '#previewInfo'), /작품 3개 · 1라운드 1경기 \+ 부전승 1 · 전체 2경기/);
+  await until(async () => (await text(s1b, '#phaseInfo')).includes('제출이 마감됐어요'), '학생 화면 자동 마감');
+  ok('작품 3개로 랜덤 토너먼트 만들기 → 1경기 + 부전승 1, 익명이라 "작품 1·2·3", 제출 자동 마감');
+  await teacher.screenshot({ path: join(shots, '7-teacher-preview.png'), fullPage: true });
+
+  await seg('anonymous', 'false').click();
+  await until(async () => (await teacher.locator('#bracket .entry-name').allInnerTexts()).some(n => n.startsWith('김민수')), '이름 보이기');
+  const before3 = await teacher.locator('#bracket .entry-name').allInnerTexts();
+  assert.deepEqual([...before3].sort(), ['<b>굵게</b>', '김민수', '김민수(2)']);
+  for (let i = 0; i < 6; i++) await teacher.click('#shuffleBtn');
+  assert.deepEqual([...(await teacher.locator('#bracket .entry-name').allInnerTexts())].sort(), [...before3].sort());
+  ok('이름 보이기로 바꾸면 미리보기에 이름 표시, 다시 섞어도 같은 작품 3개');
+
+  await teacher.click('#backBtn');
+  await until(async () => await teacher.locator('#collectView').isVisible(), '작품 목록으로');
+  assert.equal(await text(teacher, '#statPhase'), '마감');
+  await teacher.click('#makeBtn');
+  await until(async () => await teacher.locator('#previewView').isVisible(), '다시 미리보기');
+  teacher.once('dialog', d => d.accept());
+  await teacher.click('#reopenBtn');
+  await until(async () => await teacher.locator('#collectView').isVisible(), '제출 다시 받기 → 목록');
+  await until(async () => (await text(s1b, '#phaseInfo')).includes('작품을 냈어요'), '학생 화면 제출 중');
+  ok('"작품 목록으로" → 마감 상태로 돌아감, "제출 다시 받기"는 확인 후 대진표를 없애고 학생 화면도 다시 열림');
 
   // ── 방 닫기 ──
   teacher.once('dialog', d => d.accept());
