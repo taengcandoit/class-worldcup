@@ -33,6 +33,18 @@
       <div id="connMsg" class="msg warn hidden" role="status"></div>
     </div>
 
+    <div class="card hidden" id="playCard" aria-live="polite">
+      <div class="sub" id="playRound"></div>
+      <div class="status-big" id="playTitle"></div>
+      <div class="play-vs hidden" id="playVs">
+        <div class="pv pv-a"><span class="sub">왼쪽</span><b id="playA"></b></div>
+        <div class="vs">VS</div>
+        <div class="pv pv-b"><span class="sub">오른쪽</span><b id="playB"></b></div>
+      </div>
+      <div class="msg info" id="playMine"></div>
+      <p class="sub" id="playLook" style="margin:10px 0 0">👀 선생님 화면을 봐 주세요!</p>
+    </div>
+
     <div class="card" id="uploadCard">
       <div id="phaseInfo"></div>
       <img id="preview" class="preview hidden" alt="내가 고른 작품">
