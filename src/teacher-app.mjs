@@ -8,7 +8,7 @@ import { $, h, show, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
 const SETTINGS_KEY = 'class-wc-settings';
 
 let session = null;
-const thumbs = new Map(); // clientId → { version, url } (사진이 바뀔 때만 새로 만듬)
+const thumbs = new Map(); // clientId → { version, url } (사진이 바뀔 때만 새로 만듦)
 let lightboxId = null;    // 크게 보고 있는 작품
 let animating = false;    // 고른 뒤 효과가 끝날 때까지 다른 클릭 막기
 let confettiFor = null;   // 효과를 이미 보여 준 우승 화면
