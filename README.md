@@ -11,7 +11,7 @@
 
 ## 화면
 - `index.html` — 첫 화면(선생님 / 학생 선택). `?code=1234`로 들어오면 학생 화면으로 바로 이동
-- `teacher.html` — 선생님: 참여 코드, 접속·제출 현황, 제출한 작품, 아직 안 낸 학생, 제출 마감/다시 받기, 방 닫기
+- `teacher.html` — 선생님: 참여 코드, 접속·제출 현황, 제출한 작품(크게 보기·삭제), 아직 안 낸 학생, 제출 마감/다시 받기, 진행 설정(이름 보이기/익명 · 선생님 클릭/학생 투표 · 투표 시간), 랜덤 토너먼트 만들기와 첫 대진표 미리보기(다시 섞기), 방 닫기
 - `student.html` — 학생: 코드·이름으로 참여, 작품 사진 올리기(자동 압축), 다시 내면 교체
 - `test.html` — 학교 와이파이 P2P 연결 테스트
 
@@ -20,7 +20,7 @@
 - `src/protocol.mjs` — 교사↔학생 메시지 규약과 학생 메시지 검사 (#4, #5)
 - `src/net.mjs` — P2P 통신: 교사 `Host` / 학생 `Client` (#4)
 - `src/submissions.mjs` — 제출 작품 관리: 1인 1작품, 교체, 마감 (#5)
-- `src/teacher-session.mjs`, `src/student-session.mjs` — 화면 뒤 진행 로직(화면 코드와 분리해 테스트) (#5)
+- `src/teacher-session.mjs`, `src/student-session.mjs` — 화면 뒤 진행 로직(화면 코드와 분리해 테스트): 제출, 설정, 토너먼트 만들기, 작품 삭제 안내 (#5, #6)
 - `src/image.mjs` — 사진 줄이기: 긴 변 1280px, WebP(안 되면 JPEG), 회전 정보 반영, 투명 배경은 흰색 (#5)
 - `src/teacher-app.mjs`, `src/student-app.mjs`, `src/ui.mjs` — 화면 그리기
 
