@@ -185,6 +185,7 @@ function render() {
   let cls = '', msg = '';
   if (localError) { cls = 'bad'; msg = localError; }
   else if (st.upload === 'error') { cls = 'bad'; msg = st.uploadError; }
+  else if (st.notice) { cls = 'warn'; msg = st.notice; }
   else if (st.upload === 'sending') { cls = 'info'; msg = `선생님 컴퓨터로 보내는 중이에요… (${lastInfo ?? ''})`; }
   else if (st.upload === 'sent' && st.submitted) { cls = 'ok'; msg = '선생님 컴퓨터에 도착했어요! 🎉'; }
   m.className = `msg ${cls}`;
