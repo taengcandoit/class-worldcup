@@ -258,6 +258,88 @@ try {
   await until(async () => (await text(s1b, '#phaseInfo')).includes('작품을 냈어요'), '학생 화면 제출 중');
   ok('"작품 목록으로" → 마감 상태로 돌아감, "제출 다시 받기"는 확인 후 대진표를 없애고 학생 화면도 다시 열림');
 
+  // ── 진행(선생님 클릭) ──
+  await teacher.click('#makeBtn');
+  await until(async () => await teacher.locator('#previewView').isVisible(), '대진표(진행용)');
+  assert.equal(await teacher.isDisabled('#playBtn'), true, '학생 투표 방식이면 아직 시작 불가');
+  assert.match(await text(teacher, '#playHint'), /다음 업데이트/);
+  await seg('mode', 'teacher').click();
+  await seg('anonymous', 'true').click();
+  await until(async () => !(await teacher.isDisabled('#playBtn')), '시작 버튼 켜짐');
+  ok('학생 투표 방식이면 "시작하기" 잠김(안내), 선생님 클릭으로 바꾸면 켜짐');
+
+  await teacher.click('#playBtn');
+  await until(async () => await teacher.locator('#playView').isVisible(), '진행 화면');
+  assert.equal(await teacher.locator('#setupView').isVisible(), false);
+  assert.equal(await teacher.locator('#pBye').isVisible(), true, '작품 3개 → 부전승 안내부터');
+  assert.match(await text(teacher, '#byeName'), /^작품 \d$/);
+  const kids3 = [s1b, s2, s3];
+  for (const k of kids3) await until(async () => await k.locator('#playCard').isVisible(), '학생 진행 카드');
+  assert.equal(await s3.locator('#uploadCard').isVisible(), false);
+  const byeMine = [];
+  for (const k of kids3) byeMine.push((await text(k, '#playMine')).includes('부전승'));
+  assert.equal(byeMine.filter(Boolean).length, 1, '부전승 작품 주인 1명에게만 "내 작품이 부전승"');
+  ok('시작 → 선생님 화면은 진행 화면만, 부전승 안내 먼저(익명 "작품 n"), 학생 화면은 진행 카드로 바뀌고 부전승 주인에게 안내');
+
+  await teacher.click('#byeNext');
+  await until(async () => await teacher.locator('#pMatch').isVisible(), '1라운드 경기');
+  assert.equal(await text(teacher, '#pRound'), '1라운드 · 1 / 1경기');
+  assert.equal(await text(teacher, '#pProgress'), '전체 1 / 2경기');
+  assert.equal(await teacher.isDisabled('#undoBtn'), true);
+  const sideA1 = await text(teacher, '#sideA .side-name');
+  await teacher.screenshot({ path: join(shots, '8-teacher-match.png') });
+  await teacher.setViewportSize({ width: 820, height: 1180 });
+  await teacher.screenshot({ path: join(shots, '9-teacher-match-portrait.png') });
+  await teacher.setViewportSize({ width: 1280, height: 900 });
+  const inMatch = [];
+  for (const k of kids3) if ((await text(k, '#playMine')).includes('지금 내 작품의 경기')) inMatch.push(k);
+  assert.equal(inMatch.length, 2, '경기에 나온 두 학생에게 "지금 내 작품의 경기"');
+  await teacher.click('#sideA');
+  await until(async () => (await teacher.locator('#sideA.win').count()) === 1, '고른 쪽 강조');
+  await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
+  assert.equal(await teacher.isDisabled('#undoBtn'), false);
+  ok('경기 화면(1라운드 1/1, 전체 1/2) → 왼쪽을 누르면 강조 효과 후 결승으로, 경기 중인 두 학생에게 안내');
+
+  await teacher.click('#undoBtn');
+  await until(async () => (await text(teacher, '#pRound')) === '1라운드 · 1 / 1경기', '되돌리기');
+  assert.equal(await text(teacher, '#sideA .side-name'), sideA1);
+  assert.equal(await teacher.isDisabled('#undoBtn'), true, '되돌리기는 한 번만');
+  await teacher.click('#sideB');
+  await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '다시 결승');
+  ok('되돌리기 → 직전 경기로 돌아감(한 번만), 이번엔 오른쪽을 골라 결승으로');
+
+  const outCount = async () => { let n = 0; for (const k of kids3) if ((await text(k, '#playMine')).includes('탈락')) n++; return n; };
+  await until(async () => (await outCount()) === 1, '1라운드 패자에게 탈락 안내');
+  await teacher.click('#sideA');
+  await until(async () => await teacher.locator('#pChamp').isVisible(), '우승 화면');
+  assert.match(await text(teacher, '#champName'), /^작품 \d$/);
+  assert.ok((await teacher.locator('#confetti span').count()) > 0, '축하 효과');
+  assert.equal(await teacher.locator('#revealBtn').isVisible(), true);
+  await until(async () => (await outCount()) === 2, '탈락 2명');
+  let champKid = null;
+  for (const k of kids3) if ((await text(k, '#playMine')).includes('우승했어요')) champKid = k;
+  assert.ok(champKid, '우승 학생 화면에 "내 작품이 우승했어요"');
+  const champName = await text(champKid, '#myName');
+  await teacher.click('#revealBtn');
+  await until(async () => (await text(teacher, '#champName')) === champName, '우승자 공개');
+  assert.equal(await teacher.locator('#revealBtn').isVisible(), false);
+  for (const k of kids3) await until(async () => (await text(k, '#playTitle')) === `🏆 우승: ${champName}`, '학생 화면 우승 공개');
+  await teacher.screenshot({ path: join(shots, '10-teacher-champion.png') });
+  await champKid.screenshot({ path: join(shots, '11-student-champion.png'), fullPage: true });
+  ok(`결승 → 우승 화면(축하 효과, 익명 "작품 n") → 공개하면 "${champName}", 학생 화면: 우승·탈락 안내`);
+
+  teacher.once('dialog', d => d.accept());
+  await teacher.click('#againBtn');
+  await until(async () => await teacher.locator('#previewView').isVisible(), '다시 하기 → 미리보기');
+  for (const k of kids3) await until(async () => !(await k.locator('#playCard').isVisible()), '학생 진행 카드 닫힘');
+  await teacher.click('#playBtn');
+  await until(async () => await teacher.locator('#playView').isVisible(), '다시 진행');
+  teacher.once('dialog', d => d.accept());
+  await teacher.click('#stopBtn');
+  await until(async () => await teacher.locator('#collectView').isVisible(), '그만하기 → 작품 목록');
+  assert.equal(await text(teacher, '#statSubmitted'), '3');
+  ok('"같은 작품으로 다시 하기" → 새 대진표, 진행 중 "그만하기" → 작품 목록(작품 3개 그대로)');
+
   // ── 방 닫기 ──
   teacher.once('dialog', d => d.accept());
   await teacher.click('#endBtn');
