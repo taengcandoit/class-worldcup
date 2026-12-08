@@ -15,6 +15,7 @@
     <button type="button" class="ghost" id="endBtn" disabled>방 닫기</button>
   </div>
 
+  <div id="setupView">
   <div class="card">
     <div class="sub" style="text-align:center">참여 코드</div>
     <div class="code-big" id="code">····</div>
@@ -84,9 +85,56 @@
       <div class="spacer"></div>
       <button type="button" class="ghost" id="backBtn">← 작품 목록으로</button>
       <button type="button" class="ghost" id="shuffleBtn">🔀 다시 섞기</button>
-      <button type="button" id="playBtn" disabled title="진행 화면은 다음 업데이트에서 열려요">▶ 시작하기 (준비 중)</button>
+      <button type="button" id="playBtn">▶ 시작하기</button>
     </div>
+    <p class="sub hint hidden" id="playHint"></p>
     <div class="bracket" id="bracket"></div>
+  </div>
+  </div>
+
+  <!-- 진행 화면 -->
+  <div id="playView" class="hidden">
+    <div class="row play-top">
+      <div>
+        <div class="round-name" id="pRound"></div>
+        <div class="sub" id="pProgress"></div>
+      </div>
+      <div class="spacer"></div>
+      <span class="badge" id="pCode"></span>
+      <button type="button" class="ghost" id="undoBtn">↩ 되돌리기</button>
+      <button type="button" class="ghost" id="stopBtn">■ 그만하기</button>
+    </div>
+
+    <div class="duel" id="pMatch">
+      <button type="button" class="side side-a" id="sideA" data-side="a">
+        <img alt=""><span class="side-name"></span>
+      </button>
+      <div class="vs-big" aria-hidden="true">VS</div>
+      <button type="button" class="side side-b" id="sideB" data-side="b">
+        <img alt=""><span class="side-name"></span>
+      </button>
+    </div>
+    <p class="sub play-tip" id="pTip">더 마음에 드는 작품을 누르면 다음 라운드로 올라가요.</p>
+
+    <div class="bye-card hidden" id="pBye">
+      <div class="bye-title">🎟 부전승!</div>
+      <img id="byeImg" alt="">
+      <div class="side-name" id="byeName"></div>
+      <p class="sub" id="byeText"></p>
+      <button type="button" class="big" id="byeNext" style="max-width:360px">다음 경기 →</button>
+    </div>
+
+    <div class="champ hidden" id="pChamp">
+      <div class="champ-title">🏆 우승</div>
+      <img id="champImg" alt="">
+      <div class="champ-name" id="champName"></div>
+      <div class="row" style="justify-content:center;margin-top:16px">
+        <button type="button" id="revealBtn">🙈 누구 작품인지 공개</button>
+        <button type="button" class="ghost" id="againBtn">🔀 같은 작품으로 다시 하기</button>
+        <button type="button" class="ghost" id="listBtn">작품 목록으로</button>
+      </div>
+      <div class="confetti" id="confetti" aria-hidden="true"></div>
+    </div>
   </div>
 
   <div class="footer">by.아기강최</div>

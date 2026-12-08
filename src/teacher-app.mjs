@@ -10,6 +10,9 @@ const SETTINGS_KEY = 'class-wc-settings';
 let session = null;
 const thumbs = new Map(); // clientId → { version, url } (사진이 바뀔 때만 새로 만듦)
 let lightboxId = null;    // 크게 보고 있는 작품
+let animating = false;    // 고른 뒤 효과가 끝날 때까지 다른 클릭 막기
+let confettiFor = null;   // 효과를 이미 보여 준 우승 화면
+const PICK_ANIMATION_MS = 650;
 
 function loadSettings() {
   try { return cleanSettings(JSON.parse(store.get(SETTINGS_KEY) ?? '{}')); } catch { return cleanSettings(); }
@@ -57,6 +60,37 @@ $('#reopenBtn').addEventListener('click', () => {
 $('#makeBtn').addEventListener('click', () => session?.createTournament());
 $('#shuffleBtn').addEventListener('click', () => session?.reshuffle());
 $('#backBtn').addEventListener('click', () => session?.cancelTournament());
+$('#playBtn').addEventListener('click', () => session?.startPlay());
+
+// ── 진행 ──
+for (const el of [$('#sideA'), $('#sideB')]) {
+  el.addEventListener('click', () => {
+    if (!session || animating || session.view?.kind !== 'match') return;
+    const side = el.dataset.side;
+    animating = true;
+    $('#sideA').classList.add(side === 'a' ? 'win' : 'lose');
+    $('#sideB').classList.add(side === 'b' ? 'win' : 'lose');
+    setTimeout(() => {
+      animating = false;
+      session?.pick(side);
+      render();
+    }, PICK_ANIMATION_MS);
+  });
+}
+$('#byeNext').addEventListener('click', () => session?.ackBye());
+$('#undoBtn').addEventListener('click', () => { if (!animating) session?.undo(); });
+$('#stopBtn').addEventListener('click', () => {
+  if (!session) return;
+  if (!confirm('진행을 그만할까요? 대진표가 없어지고 작품 목록으로 돌아가요.')) return;
+  session.cancelTournament();
+});
+$('#revealBtn').addEventListener('click', () => session?.revealChampion());
+$('#againBtn').addEventListener('click', () => {
+  if (!session) return;
+  if (!confirm('같은 작품으로 대진을 새로 섞어서 다시 할까요?')) return;
+  session.playAgain();
+});
+$('#listBtn').addEventListener('click', () => session?.cancelTournament());
 $('#endBtn').addEventListener('click', () => {
   if (!session) return;
   if (!confirm('방을 닫을까요? 학생들의 연결이 끊기고, 받은 작품도 사라져요.')) return;
@@ -70,6 +104,8 @@ $('#endBtn').addEventListener('click', () => {
   for (const id of ['#closeBtn', '#endBtn', '#makeBtn']) $(id).disabled = true;
   show($('#reopenBtn'), false);
   show($('#previewView'), false);
+  show($('#playView'), false);
+  show($('#setupView'), true);
   show($('#collectView'), true);
   $('#grid').replaceChildren();
   $('#waiting').replaceChildren();
@@ -161,7 +197,7 @@ function thumbUrl(item) {
 
 function renderSettings() {
   const st = session.settings;
-  const locked = false; // 진행이 시작되면(#7) 잠금
+  const locked = session.stage === STAGES.PLAYING || session.stage === STAGES.FINISHED;
   for (const btn of document.querySelectorAll('#settingsCard button[data-set]')) {
     const cur = String(st[btn.dataset.set]);
     btn.setAttribute('role', 'radio');
@@ -174,9 +210,9 @@ function renderSettings() {
     : '선생님이 화면에서 더 마음에 드는 작품을 눌러 고르면 다음 라운드로 올라가요.';
 }
 
-function entryEl(clientId, anonymous, index) {
+function entryEl(clientId) {
   const item = session.submissions.get(clientId);
-  const label = anonymous ? `작품 ${index}` : (session.nameOf(clientId) || item?.name || '');
+  const label = session.labelOf(clientId);
   return h('div', { class: 'entry' },
     h('img', { src: item ? thumbUrl(item) : '', alt: label }),
     h('div', { class: 'entry-name' }, label));
@@ -185,27 +221,97 @@ function entryEl(clientId, anonymous, index) {
 function renderPreview() {
   const t = session.tournament;
   const r1 = t.rounds[0];
-  const anon = session.settings.anonymous;
-  // 익명일 때 쓰는 번호: 대진표 순서대로 1, 2, 3…
-  const order = [...r1.matches.flatMap(m => [m.a, m.b]), ...(r1.bye ? [r1.bye] : [])];
-  const num = id => order.indexOf(id) + 1;
+  const voteMode = session.settings.mode !== 'teacher';
+  $('#playBtn').disabled = voteMode;
+  const hint = $('#playHint');
+  hint.textContent = voteMode ? '학생 투표 진행은 다음 업데이트에서 열려요. 지금은 진행 설정에서 "선생님이 클릭"을 고르면 시작할 수 있어요.' : '';
+  show(hint, voteMode);
 
   $('#previewInfo').textContent = `작품 ${t.entries.length}개 · ${r1.name} ${r1.matches.length}경기`
     + (r1.bye ? ' + 부전승 1' : '') + ` · 전체 ${totalMatches(t.entries.length)}경기`;
   const cards = r1.matches.map((m, i) =>
     h('div', { class: 'match' },
       h('div', { class: 'match-no' }, `${i + 1}경기`),
-      h('div', { class: 'match-row' }, entryEl(m.a, anon, num(m.a)), h('span', { class: 'vs' }, 'VS'), entryEl(m.b, anon, num(m.b)))));
+      h('div', { class: 'match-row' }, entryEl(m.a), h('span', { class: 'vs' }, 'VS'), entryEl(m.b))));
   if (r1.bye) {
     cards.push(h('div', { class: 'match bye' },
       h('div', { class: 'match-no' }, '부전승 — 다음 라운드로 바로 올라가요'),
-      h('div', { class: 'match-row' }, entryEl(r1.bye, anon, num(r1.bye)))));
+      h('div', { class: 'match-row' }, entryEl(r1.bye))));
   }
   $('#bracket').replaceChildren(...cards);
 }
 
+function setSide(el, clientId) {
+  const item = session.submissions.get(clientId);
+  const label = session.labelOf(clientId);
+  const img = el.querySelector('img');
+  if (item) img.src = thumbUrl(item);
+  img.alt = `${label} 작품`;
+  el.querySelector('.side-name').textContent = label;
+  el.setAttribute('aria-label', `${label} 고르기`);
+}
+
+function showConfetti() {
+  const box = $('#confetti');
+  const emojis = ['🎉', '🎊', '⭐', '✨', '🏆', '💛'];
+  box.replaceChildren(...Array.from({ length: 40 }, () => {
+    const el = h('span', {}, emojis[Math.floor(Math.random() * emojis.length)]);
+    el.style.left = `${Math.random() * 100}%`;
+    el.style.animationDuration = `${2.5 + Math.random() * 2.5}s`;
+    el.style.animationDelay = `${Math.random() * 1.2}s`;
+    return el;
+  }));
+}
+
+function renderPlay() {
+  const v = session.view;
+  if (!v) return;
+  $('#pCode').textContent = `참여 코드 ${session.code}`;
+  $('#undoBtn').disabled = !session.canUndo || animating;
+  show($('#pMatch'), v.kind === 'match');
+  show($('#pTip'), v.kind === 'match');
+  show($('#pBye'), v.kind === 'bye');
+  show($('#pChamp'), v.kind === 'champion');
+
+  if (v.kind === 'match') {
+    $('#pRound').textContent = `${v.roundName} · ${v.matchIndex} / ${v.matchCount}경기`;
+    $('#pProgress').textContent = `전체 ${v.played + 1} / ${v.total}경기`;
+    for (const el of [$('#sideA'), $('#sideB')]) el.classList.remove('win', 'lose');
+    setSide($('#sideA'), v.a);
+    setSide($('#sideB'), v.b);
+    $('#sideA').disabled = $('#sideB').disabled = false;
+  } else if (v.kind === 'bye') {
+    const label = session.labelOf(v.bye);
+    $('#pRound').textContent = v.roundName;
+    $('#pProgress').textContent = '부전승 안내';
+    const item = session.submissions.get(v.bye);
+    if (item) $('#byeImg').src = thumbUrl(item);
+    $('#byeImg').alt = `${label} 작품`;
+    $('#byeName').textContent = label;
+    $('#byeText').textContent = `${label}은(는) 이번 라운드를 쉬고 다음 라운드로 바로 올라가요.`;
+  } else {
+    const label = session.labelOf(v.champion);
+    $('#pRound').textContent = '결과';
+    $('#pProgress').textContent = '모든 경기가 끝났어요';
+    const item = session.submissions.get(v.champion);
+    if (item) $('#champImg').src = thumbUrl(item);
+    $('#champImg').alt = `${label} 작품`;
+    $('#champName').textContent = label;
+    show($('#revealBtn'), session.settings.anonymous && !session.revealed);
+    const key = `${session.tournament.champion}:${session.tournament.rounds.length}`;
+    if (confettiFor !== key) { confettiFor = key; showConfetti(); }
+  }
+}
+
 function render() {
   if (!session) return;
+  const playingNow = session.stage === STAGES.PLAYING || session.stage === STAGES.FINISHED;
+  if (playingNow && $('#playView').classList.contains('hidden')) window.scrollTo(0, 0); // 진행 화면이 처음 열릴 때
+  show($('#setupView'), !playingNow);
+  show($('#playView'), playingNow);
+  if (playingNow) { closeLightbox(); renderPlay(); return; }
+  confettiFor = null;
+
   const students = session.students;
   const online = new Map(students.map(s => [s.clientId, s.online]));
   const items = session.submissions.list();

@@ -4,7 +4,10 @@
 import { Emitter } from './net.mjs';
 import { C2H, H2C, PHASES, PHOTO_REJECT, PHOTO_INVALID_REASONS } from './protocol.mjs';
 import { Submissions } from './submissions.mjs';
-import { createTournament, MODES } from './tournament.mjs';
+import {
+  createTournament, restoreTournament, currentMatch, currentRound, recordResult,
+  eliminatedIds, entryNumber, totalMatches, playedMatches, MODES,
+} from './tournament.mjs';
 
 export const VOTE_SECONDS = Object.freeze([10, 20, 30, 60]);
 export const DEFAULT_SETTINGS = Object.freeze({ anonymous: false, mode: MODES.TEACHER, voteSeconds: 20 });
@@ -22,6 +25,8 @@ export function cleanSettings(raw = {}) {
 export const STAGES = Object.freeze({
   COLLECT: 'collect',   // 작품 모으기(제출 중이거나 마감)
   PREVIEW: 'preview',   // 첫 대진표 미리보기
+  PLAYING: 'playing',   // 진행 중
+  FINISHED: 'finished', // 우승 결정
 });
 
 /**
@@ -36,6 +41,10 @@ export class TeacherSession extends Emitter {
   submissions = new Submissions();
   settings = { ...DEFAULT_SETTINGS };
   tournament = null;   // 만들어진 토너먼트(미리보기·진행)
+  #playing = false;
+  #ackedByes = new Set(); // 부전승 안내를 이미 넘긴 라운드 번호
+  #undo = null;           // 직전 경기 되돌리기용 저장본(1회)
+  #revealed = false;      // 익명일 때 우승작 주인 공개 여부
 
   constructor({ host, now = () => Date.now(), rng = Math.random, settings }) {
     super();
@@ -60,11 +69,26 @@ export class TeacherSession extends Emitter {
   get code() { return this.#host.code; }
   get students() { return this.#host.students; }
   get phase() { return this.submissions.phase; }
-  get stage() { return this.tournament ? STAGES.PREVIEW : STAGES.COLLECT; }
+  get stage() {
+    if (!this.tournament) return STAGES.COLLECT;
+    if (!this.#playing) return STAGES.PREVIEW;
+    return this.tournament.champion !== null ? STAGES.FINISHED : STAGES.PLAYING;
+  }
+  get canUndo() { return this.#undo !== null && this.stage !== STAGES.COLLECT; }
+  get revealed() { return this.#revealed; }
+
+  /** 학생들에게 보여 줄 단계 */
+  #studentPhase() {
+    const st = this.stage;
+    if (st === STAGES.PLAYING) return PHASES.PLAY;
+    if (st === STAGES.FINISHED) return PHASES.DONE;
+    return this.submissions.phase;
+  }
   get canCreateTournament() { return this.submissions.count >= 2; }
 
   #sync(clientId) {
-    this.#host.send(clientId, { type: H2C.SYNC, phase: this.submissions.phase, submitted: this.submissions.has(clientId) });
+    this.#host.send(clientId, { type: H2C.SYNC, phase: this.#studentPhase(), submitted: this.submissions.has(clientId) });
+    if (this.#playing) this.#host.send(clientId, { type: H2C.PLAY, view: this.studentView(clientId) });
   }
 
   #syncAll() {
@@ -88,12 +112,14 @@ export class TeacherSession extends Emitter {
     this.emit('change');
   }
 
-  /** 제출 다시 받기(대진표를 만들어 둔 상태면 대진표는 없앰) */
+  /** 제출 다시 받기(대진표를 만들어 둔 상태면 대진표는 없앰, 진행 중에는 불가) */
   reopenSubmissions() {
+    if (this.#playing) return false;
     this.tournament = null;
     this.submissions.reopen();
     this.#syncAll();
     this.emit('change');
+    return true;
   }
 
   /** 작품 삭제 → 그 학생은 다시 낼 수 있음(대진표 미리보기 중에는 불가) */
@@ -107,6 +133,7 @@ export class TeacherSession extends Emitter {
 
   /** 설정 바꾸기 → 바뀐 설정. 진행 방식이 바뀌면 대진표도 새로 만듦(부전승 규칙이 달라서) */
   updateSettings(patch) {
+    if (this.#playing) return this.settings; // 진행 중에는 잠금
     const next = cleanSettings({ ...this.settings, ...patch });
     const modeChanged = next.mode !== this.settings.mode;
     this.settings = next;
@@ -120,6 +147,7 @@ export class TeacherSession extends Emitter {
    * @returns {{ ok: true } | { ok: false, reason: 'too-few' }}
    */
   createTournament() {
+    if (this.#playing) return { ok: false, reason: 'playing' };
     if (!this.canCreateTournament) return { ok: false, reason: 'too-few' };
     if (this.submissions.phase !== PHASES.CLOSED) {
       this.submissions.close();
@@ -132,7 +160,7 @@ export class TeacherSession extends Emitter {
 
   /** 같은 작품으로 대진 다시 섞기 */
   reshuffle() {
-    if (!this.tournament) return false;
+    if (!this.tournament || this.#playing) return false;
     this.#makeTournament();
     this.emit('change');
     return true;
@@ -141,9 +169,136 @@ export class TeacherSession extends Emitter {
   /** 대진표 취소 → 작품 모으기 화면(제출은 마감 상태 유지) */
   cancelTournament() {
     if (!this.tournament) return false;
+    const wasPlaying = this.#playing;
     this.tournament = null;
+    this.#resetPlay();
+    if (wasPlaying) this.#syncAll();
     this.emit('change');
     return true;
+  }
+
+  #resetPlay() {
+    this.#playing = false;
+    this.#ackedByes = new Set();
+    this.#undo = null;
+    this.#revealed = false;
+  }
+
+  // ───────────── 진행(#7: 선생님 클릭) ─────────────
+
+  /**
+   * 진행 시작
+   * @returns {{ ok: true } | { ok: false, reason: 'no-tournament' | 'vote-not-ready' }}
+   */
+  startPlay() {
+    if (this.stage !== STAGES.PREVIEW) return { ok: false, reason: 'no-tournament' };
+    if (this.settings.mode !== MODES.TEACHER) return { ok: false, reason: 'vote-not-ready' };
+    this.#resetPlay();
+    this.#playing = true;
+    this.#syncAll();
+    this.emit('change');
+    return { ok: true };
+  }
+
+  /** 지금 보여 줄 화면: 경기 / 부전승 안내 / 우승 */
+  get view() {
+    if (!this.#playing || !this.tournament) return null;
+    const t = this.tournament;
+    if (t.champion !== null) return { kind: 'champion', champion: t.champion };
+    const round = currentRound(t);
+    const played = round.matches.filter(m => m.winner !== null).length;
+    if (round.bye !== null && played === 0 && !this.#ackedByes.has(round.number)) {
+      return { kind: 'bye', roundName: round.name, roundNumber: round.number, bye: round.bye };
+    }
+    const cur = currentMatch(t);
+    return {
+      kind: 'match',
+      roundName: round.name,
+      roundNumber: round.number,
+      matchIndex: cur.index + 1,
+      matchCount: round.matches.length,
+      played: playedMatches(t),
+      total: totalMatches(t.entries.length),
+      a: cur.match.a,
+      b: cur.match.b,
+    };
+  }
+
+  /** 부전승 안내 넘기기 */
+  ackBye() {
+    const v = this.view;
+    if (v?.kind !== 'bye') return false;
+    this.#ackedByes.add(v.roundNumber);
+    this.#syncAll();
+    this.emit('change');
+    return true;
+  }
+
+  /** 선생님이 고르기: side = 'a'(왼쪽) | 'b'(오른쪽) */
+  pick(side) {
+    const v = this.view;
+    if (v?.kind !== 'match' || (side !== 'a' && side !== 'b')) return false;
+    this.#undo = { t: JSON.stringify(this.tournament), acked: [...this.#ackedByes] };
+    recordResult(this.tournament, v[side]);
+    this.#syncAll();
+    this.emit('change');
+    return true;
+  }
+
+  /** 직전 경기 되돌리기(한 번만, 다시 고르면 또 한 번) */
+  undo() {
+    if (!this.canUndo) return false;
+    const snap = this.#undo;
+    this.#undo = null;
+    this.tournament = restoreTournament(snap.t, { rng: this.#rng });
+    this.#ackedByes = new Set(snap.acked);
+    this.#revealed = false;
+    this.#syncAll();
+    this.emit('change');
+    return true;
+  }
+
+  /** 익명일 때 우승작 주인 공개 */
+  revealChampion() {
+    if (this.stage !== STAGES.FINISHED || this.#revealed) return false;
+    this.#revealed = true;
+    this.#syncAll();
+    this.emit('change');
+    return true;
+  }
+
+  /** 같은 작품으로 새로 섞어서 다시 하기 → 미리보기 */
+  playAgain() {
+    if (!this.tournament) return false;
+    this.#resetPlay();
+    this.#makeTournament();
+    this.#syncAll();
+    this.emit('change');
+    return true;
+  }
+
+  /** 화면에 쓸 이름: 익명이면 "작품 3"(우승 공개 뒤의 우승작은 이름) */
+  labelOf(clientId) {
+    const name = this.nameOf(clientId) || this.submissions.get(clientId)?.name || '';
+    if (!this.settings.anonymous) return name;
+    if (this.#revealed && this.tournament?.champion === clientId) return name;
+    return `작품 ${this.tournament ? entryNumber(this.tournament, clientId) : 0}`;
+  }
+
+  /** 학생 한 명에게 보낼 진행 화면(사진 없이 글자만) */
+  studentView(clientId) {
+    const v = this.view;
+    if (!v) return null;
+    const t = this.tournament;
+    const entry = id => ({ label: this.labelOf(id), mine: id === clientId });
+    const inTournament = t.entries.includes(clientId);
+    const myStatus = !inTournament ? 'none'
+      : t.champion === clientId ? 'champion'
+      : eliminatedIds(t).has(clientId) ? 'out' : 'alive';
+    const base = { kind: v.kind, myStatus };
+    if (v.kind === 'match') return { ...base, roundName: v.roundName, matchIndex: v.matchIndex, matchCount: v.matchCount, a: entry(v.a), b: entry(v.b) };
+    if (v.kind === 'bye') return { ...base, roundName: v.roundName, bye: entry(v.bye) };
+    return { ...base, champion: entry(v.champion), revealed: this.#revealed || !this.settings.anonymous };
   }
 
   #makeTournament() {

@@ -24,12 +24,15 @@ export const H2C = Object.freeze({
   REPLACED: 'replaced', // {}                   같은 학생이 다른 창에서 들어와 이 창은 연결 해제
   SYNC: 'sync',       // { phase, submitted }   현재 단계와 내 작품 제출 여부(접속·변경 때마다)
   PHOTO_RESULT: 'photo-result', // { ok, reason? }  사진 받음/거절
+  PLAY: 'play',       // { view }               토너먼트 진행 화면(학생별: 내 작품 여부 포함)
 });
 
 /** 진행 단계 */
 export const PHASES = Object.freeze({
   SUBMIT: 'submit',   // 작품 제출 받는 중
   CLOSED: 'closed',   // 제출 마감(토너먼트 준비)
+  PLAY: 'play',       // 토너먼트 진행 중
+  DONE: 'done',       // 우승 결정
 });
 
 /** 사진이 거절된 이유 */

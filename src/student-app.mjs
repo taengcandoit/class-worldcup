@@ -143,6 +143,12 @@ function render() {
   connMsg.textContent = st.connection === 'reconnecting' ? '연결이 잠깐 끊겼어요. 다시 연결하는 중이에요…' : '';
   show(connMsg, st.connection === 'reconnecting');
 
+  // 토너먼트 진행 중이면 진행 카드만
+  const playing = st.phase === PHASES.PLAY || st.phase === PHASES.DONE;
+  show($('#uploadCard'), !playing);
+  show($('#playCard'), playing);
+  if (playing) { renderPlay(st.play); return; }
+
   // 단계 안내
   const info = $('#phaseInfo');
   info.replaceChildren();
@@ -194,4 +200,51 @@ function render() {
 
   show($('#retryBtn'), !localError && st.upload === 'error' && session.hasPhotoToRetry
     && st.connection === 'online' && st.phase === PHASES.SUBMIT);
+}
+
+const MY_STATUS = {
+  alive: '내 작품이 아직 남아 있어요! 💪',
+  out: '내 작품은 아쉽게 탈락했어요. 끝까지 응원해 주세요!',
+  champion: '🎉 내 작품이 우승했어요! 축하해요!',
+  none: '',
+};
+
+function renderPlay(p) {
+  const round = $('#playRound');
+  const title = $('#playTitle');
+  const mineMsg = $('#playMine');
+  show($('#playVs'), false);
+  if (!p) {
+    round.textContent = '';
+    title.textContent = '토너먼트가 시작됐어요!';
+    mineMsg.textContent = '';
+    show(mineMsg, false);
+    return;
+  }
+  let mine = '';
+  if (p.kind === 'match') {
+    round.textContent = `${p.roundName} · ${p.matchIndex}/${p.matchCount}경기`;
+    title.textContent = '지금 경기';
+    $('#playA').textContent = p.a?.label ?? '';
+    $('#playB').textContent = p.b?.label ?? '';
+    $('.pv-a').classList.toggle('mine', Boolean(p.a?.mine));
+    $('.pv-b').classList.toggle('mine', Boolean(p.b?.mine));
+    show($('#playVs'), true);
+    if (p.a?.mine || p.b?.mine) mine = `⭐ 지금 내 작품의 경기예요! (${p.a?.mine ? '왼쪽' : '오른쪽'})`;
+  } else if (p.kind === 'bye') {
+    round.textContent = p.roundName;
+    title.textContent = `🎟 부전승: ${p.bye?.label ?? ''}`;
+    if (p.bye?.mine) mine = '🎟 내 작품이 부전승으로 다음 라운드에 바로 올라가요!';
+  } else {
+    round.textContent = '결과';
+    title.textContent = `🏆 우승: ${p.champion?.label ?? ''}`;
+    // 내 작품 결과(우승·탈락) + 익명이면 공개 예정 안내를 함께
+    const parts = [MY_STATUS[p.myStatus] ?? ''];
+    if (!p.revealed && !p.champion?.mine) parts.push('누가 만든 작품인지는 선생님이 곧 공개해요!');
+    mine = parts.filter(Boolean).join(' ');
+  }
+  if (!mine) mine = MY_STATUS[p.myStatus] ?? '';
+  mineMsg.textContent = mine;
+  mineMsg.className = `msg ${p.myStatus === 'out' ? 'warn' : p.myStatus === 'champion' ? 'ok' : 'info'}`;
+  show(mineMsg, Boolean(mine));
 }
