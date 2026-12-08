@@ -2,7 +2,7 @@
 // (화면 코드는 state를 그리기만 함)
 
 import { Emitter, ERROR_MESSAGES } from './net.mjs';
-import { C2H, H2C, PHASES, PHOTO_REJECT } from './protocol.mjs';
+import { C2H, H2C, PHASES, PHOTO_REJECT, PHOTO_MIMES, THUMB_MAX_BYTES, THUMB_KEY_RE } from './protocol.mjs';
 
 const realTimers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id) };
 
@@ -20,12 +20,15 @@ export const UPLOAD_MESSAGES = Object.freeze({
  * state
  *  - connection : Client.status (idle·connecting·online·reconnecting·offline·closed·replaced)
  *  - name       : 참여 이름(겹치면 교사가 바꾼 이름)
- *  - phase      : null(아직 모름) | 'submit' | 'closed'
+ *  - phase      : null(아직 모름) | 'submit' | 'closed' | 'play' | 'done'
  *  - submitted  : 교사가 내 작품을 가지고 있는지(교사 기준 사실)
  *  - upload     : 'idle' | 'sending' | 'sent' | 'error'
  *  - uploadError: 오류 문구
  *  - notice     : 선생님 쪽에서 생긴 일 안내(예: 작품 삭제) | null
- *  - play       : 토너먼트 진행 화면(글자 정보) | null — phase가 play·done일 때
+ *  - play       : 토너먼트 진행 화면 | null — phase가 play·done일 때
+ *                 (투표 경기면 play.vote.deadline = 이 기기 시계 기준 마감 시각)
+ *  - myVote     : 방금 보낸 투표 { key, choice } | null (선생님 확인 전에도 바로 표시하려고)
+ *  - thumbs     : 받은 작은 사진 수(바뀌면 화면 다시 그리기용)
  *
  * 이벤트 'change' (state)
  */
@@ -35,13 +38,16 @@ export class StudentSession extends Emitter {
   #uploadTimeoutMs;
   #uploadTimer = null;
   #lastPhoto = null;
-  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null, notice: null, play: null };
+  #now;
+  #thumbs = new Map(); // key → { mime, data }
+  state = { connection: 'idle', name: null, phase: null, submitted: false, upload: 'idle', uploadError: null, notice: null, play: null, myVote: null, thumbs: 0 };
 
-  constructor({ client, timers = realTimers, uploadTimeoutMs = 30000 }) {
+  constructor({ client, timers = realTimers, uploadTimeoutMs = 30000, now = () => Date.now() }) {
     super();
     this.#client = client;
     this.#timers = timers;
     this.#uploadTimeoutMs = uploadTimeoutMs;
+    this.#now = now;
 
     client.on('status', status => {
       const patch = { connection: status };
@@ -108,6 +114,34 @@ export class StudentSession extends Emitter {
 
   get hasPhotoToRetry() { return this.#lastPhoto !== null; }
 
+  /** 받은 작은 사진 { mime, data } | null */
+  getThumb(key) {
+    return (typeof key === 'string' && this.#thumbs.get(key)) || null;
+  }
+
+  /** 지금 경기에서 내가 고른 쪽('a'|'b'|null) — 방금 누른 것도 바로 반영 */
+  get myChoice() {
+    const vote = this.state.play?.vote;
+    if (!vote) return null;
+    const mine = this.state.myVote;
+    return mine && mine.key === vote.key ? mine.choice : vote.myChoice ?? null;
+  }
+
+  get canVote() {
+    const vote = this.state.play?.vote;
+    return this.state.connection === 'online' && this.state.play?.kind === 'match'
+      && vote?.state === 'open' && vote.canVote === true;
+  }
+
+  /** 투표 보내기(마감 전에는 바꿀 수 있음) */
+  vote(choice) {
+    if (!this.canVote || (choice !== 'a' && choice !== 'b')) return false;
+    const key = this.state.play.vote.key;
+    if (!this.#client.send({ type: C2H.VOTE, matchKey: key, choice })) return false;
+    this.#set({ myVote: { key, choice } });
+    return true;
+  }
+
   #clearUploadTimer() {
     if (this.#uploadTimer !== null) { this.#timers.clearTimeout(this.#uploadTimer); this.#uploadTimer = null; }
   }
@@ -133,7 +167,25 @@ export class StudentSession extends Emitter {
     if (msg.type === H2C.PLAY) {
       const v = msg.view;
       const ok = v && typeof v === 'object' && ['match', 'bye', 'champion'].includes(v.kind);
-      this.#set({ play: ok ? v : null });
+      let play = ok ? v : null;
+      if (play?.vote && typeof play.vote === 'object') {
+        const endsIn = Number.isFinite(play.vote.endsIn) ? Math.max(0, play.vote.endsIn) : 0;
+        play = { ...play, vote: { ...play.vote, deadline: this.#now() + endsIn } };
+      }
+      const patch = { play };
+      if (this.state.myVote && play?.vote?.key !== this.state.myVote.key) patch.myVote = null;
+      this.#set(patch);
+      return;
+    }
+    if (msg.type === H2C.THUMB) {
+      const { key, mime } = msg;
+      const data = ArrayBuffer.isView(msg.data)
+        ? msg.data.buffer.slice(msg.data.byteOffset, msg.data.byteOffset + msg.data.byteLength) : msg.data;
+      if (typeof key !== 'string' || !THUMB_KEY_RE.test(key) || !PHOTO_MIMES.includes(mime)) return;
+      if (!(data instanceof ArrayBuffer) || data.byteLength === 0 || data.byteLength > THUMB_MAX_BYTES) return;
+      if (this.#thumbs.size >= 200) this.#thumbs.delete(this.#thumbs.keys().next().value); // 너무 많이 쌓이지 않게
+      this.#thumbs.set(key, { mime, data });
+      this.#set({ thumbs: this.#thumbs.size });
       return;
     }
     if (msg.type === H2C.PHOTO_RESULT) {

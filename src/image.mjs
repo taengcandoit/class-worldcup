@@ -101,3 +101,39 @@ export async function compressImage(file) {
   if (!best || best.blob.size > PHOTO_MAX_BYTES) throw new ImageError('too-big', IMAGE_MESSAGES['too-big']);
   return { ...best, originalSize: file.size };
 }
+
+// ───────────── 학생 화면용 작은 사진(#8) ─────────────
+// 교사 컴퓨터에서 만들어 학생마다 작품당 한 번만 보냄 → 와이파이 부담을 줄임
+export const THUMB_SIDE = 360;
+export const THUMB_TARGET_BYTES = 40 * 1024;
+
+/**
+ * 받은 작품 사진으로 작은 사진 만들기 → { mime, data(ArrayBuffer) } | null
+ * 크기가 목표보다 크면 화질·크기를 낮춰 다시 만듦
+ */
+export async function makeThumbnail(blob) {
+  const source = await decode(blob);
+  try {
+    const srcW = source.width || source.naturalWidth;
+    const srcH = source.height || source.naturalHeight;
+    let best = null;
+    for (const [maxSide, quality] of [[THUMB_SIDE, 0.62], [THUMB_SIDE, 0.5], [280, 0.45], [220, 0.4]]) {
+      const { width, height } = fitSize(srcW, srcH, maxSide);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(source, 0, 0, width, height);
+      let out = await toBlob(canvas, 'image/webp', quality);
+      if (!out || out.type !== 'image/webp') out = await toBlob(canvas, 'image/jpeg', quality);
+      if (!out) continue;
+      if (!best || out.size < best.size) best = out;
+      if (out.size <= THUMB_TARGET_BYTES) break;
+    }
+    return best ? { mime: best.type, data: await best.arrayBuffer() } : null;
+  } finally {
+    source.close?.();
+  }
+}
