@@ -189,3 +189,9 @@ button.pv.noclick { cursor: default; }
 @media (max-aspect-ratio: 1/1) {
   #playView.voting .side img { height: 26vh; }
 }
+
+/* 새로고침 복구(#9) */
+.resume { border: 3px solid var(--main); }
+body.choosing #setupView > :not(#resumeCard) { display: none; }
+.resume-info { font-size: 18px; font-weight: 700; margin: 6px 0 0; }
+.vote-panel.paused { background: #fff4dc; }
