@@ -64,6 +64,7 @@ export class TeacherSession extends Emitter {
   #thumbs = new Map();    // clientId → { version, key, ready, mime, data }
   #tokens = new Map();    // clientId → 학생에게 보여도 되는 무작위 표식(clientId는 절대 보내지 않음)
   #sentThumbs = new Map(); // clientId(받는 학생) → 이미 보낸 사진 key 모음
+  #ended = false;          // 방을 닫았는지
 
   constructor({ host, now = () => Date.now(), rng = Math.random, settings, timers = realTimers, makeThumb = null }) {
     super();
@@ -648,8 +649,23 @@ export class TeacherSession extends Emitter {
     return this.#host.students.find(s => s.clientId === clientId)?.name ?? '';
   }
 
+  get ended() { return this.#ended; }
+
+  /** 방 닫기: 학생 연결을 끊고, 받은 작품·작은 사진·진행 기록을 메모리에서 지움 */
   end() {
+    if (this.#ended) return;
+    this.#ended = true;
     this.#clearVoteTimer();
+    this.#vote = null;
     this.#host.close();
+    this.#playing = false;
+    this.tournament = null;
+    this.#undo = null;
+    this.#revealed = false;
+    this.#ackedByes.clear();
+    this.#thumbs.clear();
+    this.#tokens.clear();
+    this.#sentThumbs.clear();
+    this.submissions.clear();
   }
 }
