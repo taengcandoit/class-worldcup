@@ -96,6 +96,12 @@ export class Submissions {
     return this.#items.size;
   }
 
+  /** 모든 작품 지우기(방 닫기) */
+  clear() {
+    this.#items.clear();
+    this.phase = PHASES.CLOSED;
+  }
+
   close() { this.phase = PHASES.CLOSED; }
   reopen() { this.phase = PHASES.SUBMIT; }
 }

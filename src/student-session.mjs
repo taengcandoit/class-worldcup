@@ -56,6 +56,12 @@ export class StudentSession extends Emitter {
         this.#clearUploadTimer();
         Object.assign(patch, { upload: 'error', uploadError: UPLOAD_MESSAGES.disconnected });
       }
+      // 선생님이 방을 닫으면 받은 작은 사진과 다시 보낼 사진을 메모리에서 지움
+      if (status === 'closed') {
+        this.#thumbs.clear();
+        this.#lastPhoto = null;
+        Object.assign(patch, { play: null, myVote: null, thumbs: 0 });
+      }
       this.#set(patch);
     });
     client.on('welcome', info => this.#set({ name: info.name }));

@@ -12,6 +12,7 @@
   <div class="row" style="margin-bottom:12px">
     <h1>🏆 우리 반 월드컵</h1>
     <div class="spacer"></div>
+    <button type="button" class="ghost" id="soundBtn" aria-pressed="true">🔊 효과음</button>
     <button type="button" class="ghost" id="endBtn" disabled>방 닫기</button>
   </div>
 
@@ -129,6 +130,7 @@
       </div>
     </div>
 
+    <div class="final-banner hidden" id="pFinal" aria-hidden="true">🔥 결승전 🔥</div>
     <div class="duel" id="pMatch">
       <button type="button" class="side side-a" id="sideA" data-side="a">
         <img alt=""><span class="side-name"></span><span class="side-votes"></span>
@@ -157,12 +159,20 @@
         <button type="button" class="ghost" id="againBtn">🔀 같은 작품으로 다시 하기</button>
         <button type="button" class="ghost" id="listBtn">작품 목록으로</button>
       </div>
+      <div class="row save-row" style="justify-content:center;margin-top:10px">
+        <button type="button" class="ghost" id="saveChampBtn">🖼 우승 사진 저장</button>
+        <button type="button" class="ghost" id="saveBracketBtn">📊 전체 대진표 저장</button>
+      </div>
+      <p class="sub hint" id="saveMsg" role="status"></p>
       <div class="confetti" id="confetti" aria-hidden="true"></div>
     </div>
   </div>
 
   <div class="footer">by.아기강최</div>
 </div>
+
+<!-- 결승 시작 연출 -->
+<div class="final-intro hidden" id="finalIntro" aria-hidden="true"><span>결승전!</span></div>
 
 <!-- 작품 크게 보기 -->
 <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="작품 크게 보기">

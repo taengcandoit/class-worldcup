@@ -64,6 +64,19 @@ async function until(fn, what, ms = 10000) {
   }
   throw new Error(`시간 초과: ${what}${last ? ' / ' + last.message : ''}`);
 }
+/** PNG 파일의 가로·세로 */
+function pngSize(file) {
+  const b = readFileSync(file);
+  assert.equal(b.toString('latin1', 1, 4), 'PNG', 'PNG 파일');
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+/** 버튼을 눌러 내려받은 파일 → { name, path } */
+async function download(page, sel, saveAs) {
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(sel)]);
+  const path = join(shots, saveAs);
+  await dl.saveAs(path);
+  return { name: dl.suggestedFilename(), path };
+}
 let step = 0;
 const ok = msg => console.log(`✅ ${++step}. ${msg}`);
 
@@ -75,6 +88,24 @@ try {
   const code = await text(teacher, '#code');
   assert.equal(await teacher.isDisabled('#makeBtn'), true);
   ok(`교사 방 만들기 → 코드 ${code}, 작품이 없으면 "토너먼트 만들기" 비활성`);
+
+  // ── 첫 화면 안내 ──
+  const home = await open(await newDevice('첫화면', { width: 1024, height: 800 }), '/', '첫화면');
+  assert.match(await text(home, '#guide'), /선생님 사용법/);
+  assert.equal(await home.locator('#guide li').count(), 3);
+  assert.equal(await text(home, '.footer'), 'by.아기강최');
+  await home.screenshot({ path: join(shots, '16-home-guide.png'), fullPage: true });
+  ok('첫 화면에 선생님 사용법 3줄과 by.아기강최');
+
+  // ── 효과음 켜기/끄기 ──
+  assert.equal(await text(teacher, '#soundBtn'), '🔊 효과음');
+  await teacher.click('#soundBtn');
+  assert.equal(await text(teacher, '#soundBtn'), '🔇 효과음 끔');
+  assert.equal(await teacher.evaluate(() => localStorage.getItem('class-wc-sound')), 'off');
+  await teacher.click('#soundBtn');
+  assert.equal(await text(teacher, '#soundBtn'), '🔊 효과음');
+  assert.equal(await teacher.evaluate(() => localStorage.getItem('class-wc-sound')), 'on');
+  ok('효과음 켜기/끄기 버튼 → 설정이 저장됨');
 
   // ── 첫 화면 → 학생 화면(코드 주소) ──
   const s1ctx = await newDevice('학생1');
@@ -302,6 +333,11 @@ try {
   await until(async () => (await teacher.locator('#sideA.win').count()) === 1, '고른 쪽 강조');
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
   assert.equal(await teacher.isDisabled('#undoBtn'), false);
+  assert.equal(await teacher.locator('#pFinal').isVisible(), true, '결승 안내 띠');
+  assert.equal(await teacher.locator('#finalIntro').isVisible(), true, '결승 시작 연출');
+  await teacher.screenshot({ path: join(shots, '17-teacher-final-intro.png') });
+  await until(async () => !(await teacher.locator('#finalIntro').isVisible()), '연출 끝', 4000);
+  assert.equal(await teacher.locator('#pFinal').isVisible(), true);
   ok('경기 화면(1라운드 1/1, 전체 1/2) → 왼쪽을 누르면 강조 효과 후 결승으로, 경기 중인 두 학생에게 안내');
 
   await teacher.click('#undoBtn');
@@ -319,6 +355,15 @@ try {
   assert.match(await text(teacher, '#champName'), /^작품 \d$/);
   assert.ok((await teacher.locator('#confetti span').count()) > 0, '축하 효과');
   assert.equal(await teacher.locator('#revealBtn').isVisible(), true);
+  assert.equal(await teacher.locator('#pFinal').isVisible(), false);
+
+  // 우승 사진 저장(익명·공개 전 → 이름 없이)
+  const champFile = await download(teacher, '#saveChampBtn', 'saved-champion-anonymous.png');
+  assert.match(champFile.name, /^class-worldcup-champion-\d{4}-\d{2}-\d{2}\.png$/);
+  assert.deepEqual(pngSize(champFile.path), [1080, 1350]);
+  await until(async () => (await text(teacher, '#saveMsg')).includes('익명이라 이름은 넣지 않았어요'), '저장 안내');
+  assert.equal(await teacher.isEnabled('#saveChampBtn'), true);
+  ok(`우승 사진 저장 → ${champFile.name} (1080×1350, 익명이라 이름 없이)`);
   await until(async () => (await outCount()) === 2, '탈락 2명');
   let champKid = null;
   for (const k of kids3) if ((await text(k, '#playMine')).includes('우승했어요')) champKid = k;
@@ -329,6 +374,15 @@ try {
   assert.equal(await teacher.locator('#revealBtn').isVisible(), false);
   for (const k of kids3) await until(async () => (await text(k, '#playTitle')) === `🏆 우승: ${champName}`, '학생 화면 우승 공개');
   await teacher.screenshot({ path: join(shots, '10-teacher-champion.png') });
+  const champNamed = await download(teacher, '#saveChampBtn', 'saved-champion.png');
+  assert.deepEqual(pngSize(champNamed.path), [1080, 1350]);
+  await until(async () => (await text(teacher, '#saveMsg')).startsWith('✅ 저장했어요'), '저장 안내(이름 포함)');
+  assert.ok(!(await text(teacher, '#saveMsg')).includes('이름은 넣지'), '공개 뒤에는 이름을 넣음');
+  const bracketFile = await download(teacher, '#saveBracketBtn', 'saved-bracket.png');
+  assert.match(bracketFile.name, /^class-worldcup-bracket-\d{4}-\d{2}-\d{2}\.png$/);
+  const [bw, bh] = pngSize(bracketFile.path);
+  assert.ok(bw > 900 && bh > 500, `대진표 크기 ${bw}×${bh}`);
+  ok(`공개 뒤 우승 사진(이름 포함)·전체 대진표(${bw}×${bh}) 저장`);
   await champKid.screenshot({ path: join(shots, '11-student-champion.png'), fullPage: true });
   ok(`결승 → 우승 화면(축하 효과, 익명 "작품 n") → 공개하면 "${champName}", 학생 화면: 우승·탈락 안내`);
 
@@ -452,6 +506,11 @@ try {
   await teacher.click('#endBtn');
   await until(async () => (await text(s2, '#endedTitle')).includes('방을 닫았어요'), '학생 방 종료 표시');
   assert.equal(await s2.locator('#rejoinBtn').isVisible(), false);
+  for (const k of kids3) {
+    await until(async () => (await text(k, '#endedTitle')).includes('방을 닫았어요'), '모든 학생 방 종료');
+    assert.equal(await k.evaluate(() => ['#preview', '#thumbA', '#thumbB', '#playThumb'].filter(id => document.querySelector(id)?.getAttribute('src')).length), 0, '학생 화면의 사진을 모두 비움');
+  }
+  assert.equal(await teacher.locator('#grid img').count(), 0);
   ok('방 닫기 → 학생 화면 "선생님이 방을 닫았어요"');
   await s2.screenshot({ path: join(shots, '4-student-ended.png'), fullPage: true });
   await wait(300);

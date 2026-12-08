@@ -75,6 +75,13 @@ function thumbUrl(key) {
   thumbUrls.set(key, url);
   return url;
 }
+/** 방이 닫히면 화면에 쓰던 사진 주소를 모두 풀어 메모리 정리 */
+function releaseImages() {
+  for (const url of thumbUrls.values()) URL.revokeObjectURL(url);
+  thumbUrls.clear();
+  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+  for (const id of ['#preview', '#thumbA', '#thumbB', '#playThumb']) $(id)?.removeAttribute('src');
+}
 function setThumb(img, entry) {
   const url = thumbUrl(entry?.thumb);
   if (url && img.getAttribute('src') !== url) img.src = url;
@@ -163,6 +170,7 @@ function render() {
   show($('#main'), !ended);
   show($('#ended'), Boolean(ended));
   if (ended) {
+    if (st.connection === 'closed') releaseImages();
     $('#endedTitle').textContent = ended[0];
     $('#endedText').textContent = ended[1];
     show($('#rejoinBtn'), ended[2]);
