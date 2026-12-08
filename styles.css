@@ -195,3 +195,32 @@ button.pv.noclick { cursor: default; }
 body.choosing #setupView > :not(#resumeCard) { display: none; }
 .resume-info { font-size: 18px; font-weight: 700; margin: 6px 0 0; }
 .vote-panel.paused { background: #fff4dc; }
+
+/* 결과 저장·효과음·결승 연출(#10) */
+.save-row button { padding: 10px 14px; }
+#saveMsg:empty { display: none; }
+#saveMsg { text-align: center; }
+.ok-text { color: var(--ok); font-weight: 700; }
+.bad-text { color: var(--bad); font-weight: 700; }
+#soundBtn[aria-pressed="false"] { color: #888; }
+.final-banner { text-align: center; font-size: 30px; font-weight: 900; color: #b54700; margin: -4px 0 10px; letter-spacing: .05em; }
+#playView.final .side { box-shadow: 0 0 0 4px #ffd23f, 0 6px 24px rgba(255, 170, 0, .25); }
+#playView.final .side.lose { box-shadow: none; }
+.final-intro { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; pointer-events: none; background: rgba(20, 16, 0, .35); }
+.final-intro span { font-size: clamp(64px, 14vw, 180px); font-weight: 900; color: #fff; text-shadow: 0 0 30px #ff9d00, 0 6px 0 #b54700; }
+.final-intro.go { animation: intro-bg 1.6s ease forwards; }
+.final-intro.go span { animation: intro-pop 1.6s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+@keyframes intro-pop { 0% { transform: scale(.3); opacity: 0; } 25% { transform: scale(1.08); opacity: 1; } 75% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes intro-bg { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+#pChamp:not(.hidden) #champImg { animation: champ-in .9s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes champ-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .final-intro { display: none !important; }
+  #pChamp:not(.hidden) #champImg { animation: none; }
+}
+
+/* 첫 화면 사용 안내 */
+.guide { margin-top: 20px; }
+.guide h2 { font-size: 16px; }
+.guide ol { margin: 0; padding-left: 22px; }
+.guide li { margin: 4px 0; }
