@@ -224,3 +224,6 @@ body.choosing #setupView > :not(#resumeCard) { display: none; }
 .guide h2 { font-size: 16px; }
 .guide ol { margin: 0; padding-left: 22px; }
 .guide li { margin: 4px 0; }
+
+/* 수업 기록(#11) */
+.report { display: block; width: 100%; margin-top: 10px; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 2px solid var(--line); border-radius: 12px; background: #fafaf7; resize: vertical; text-align: left; }
