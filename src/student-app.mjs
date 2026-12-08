@@ -47,6 +47,41 @@ $('#inFile').addEventListener('change', async e => {
   await pickPhoto(file);
 });
 
+for (const btn of [$('#voteA'), $('#voteB')]) {
+  btn.addEventListener('click', () => {
+    if (session?.vote(btn.dataset.choice)) render();
+  });
+}
+
+// 투표 남은 시간(0.2초마다)
+setInterval(() => {
+  const vote = session?.state.play?.vote;
+  if (!vote || $('#playVote').classList.contains('hidden')) return;
+  if (vote.state !== 'open') { $('#pvTime').textContent = '투표 마감'; $('#pvFill').style.width = '0%'; return; }
+  const left = Math.max(0, vote.deadline - Date.now());
+  $('#pvTime').textContent = `⏱ ${Math.ceil(left / 1000)}초`;
+  $('#pvFill').style.width = `${Math.min(100, (left / ((vote.seconds || 20) * 1000)) * 100)}%`;
+}, 200);
+
+// 받은 작은 사진 → 화면에 쓸 주소(한 번 만든 것은 다시 씀)
+const thumbUrls = new Map();
+function thumbUrl(key) {
+  if (!key || !session) return null;
+  let url = thumbUrls.get(key);
+  if (url) return url;
+  const t = session.getThumb(key);
+  if (!t) return null;
+  url = URL.createObjectURL(new Blob([t.data], { type: t.mime }));
+  thumbUrls.set(key, url);
+  return url;
+}
+function setThumb(img, entry) {
+  const url = thumbUrl(entry?.thumb);
+  if (url && img.getAttribute('src') !== url) img.src = url;
+  img.alt = entry ? `${entry.label} 작품` : '';
+  show(img, Boolean(url));
+}
+
 $('#retryBtn').addEventListener('click', () => {
   localError = null;
   session?.retry();
@@ -214,6 +249,9 @@ function renderPlay(p) {
   const title = $('#playTitle');
   const mineMsg = $('#playMine');
   show($('#playVs'), false);
+  show($('#playVote'), false);
+  show($('#playThumb'), false);
+  show($('#playLook'), true);
   if (!p) {
     round.textContent = '';
     title.textContent = '토너먼트가 시작됐어요!';
@@ -224,20 +262,25 @@ function renderPlay(p) {
   let mine = '';
   if (p.kind === 'match') {
     round.textContent = `${p.roundName} · ${p.matchIndex}/${p.matchCount}경기`;
-    title.textContent = '지금 경기';
+    title.textContent = p.vote?.state === 'open' ? '🗳 투표해 주세요!' : '지금 경기';
     $('#playA').textContent = p.a?.label ?? '';
     $('#playB').textContent = p.b?.label ?? '';
     $('.pv-a').classList.toggle('mine', Boolean(p.a?.mine));
     $('.pv-b').classList.toggle('mine', Boolean(p.b?.mine));
+    setThumb($('#thumbA'), p.a);
+    setThumb($('#thumbB'), p.b);
     show($('#playVs'), true);
+    renderVote(p);
     if (p.a?.mine || p.b?.mine) mine = `⭐ 지금 내 작품의 경기예요! (${p.a?.mine ? '왼쪽' : '오른쪽'})`;
   } else if (p.kind === 'bye') {
     round.textContent = p.roundName;
     title.textContent = `🎟 부전승: ${p.bye?.label ?? ''}`;
+    setThumb($('#playThumb'), p.bye);
     if (p.bye?.mine) mine = '🎟 내 작품이 부전승으로 다음 라운드에 바로 올라가요!';
   } else {
     round.textContent = '결과';
     title.textContent = `🏆 우승: ${p.champion?.label ?? ''}`;
+    setThumb($('#playThumb'), p.champion);
     // 내 작품 결과(우승·탈락) + 익명이면 공개 예정 안내를 함께
     const parts = [MY_STATUS[p.myStatus] ?? ''];
     if (!p.revealed && !p.champion?.mine) parts.push('누가 만든 작품인지는 선생님이 곧 공개해요!');
@@ -247,4 +290,44 @@ function renderPlay(p) {
   mineMsg.textContent = mine;
   mineMsg.className = `msg ${p.myStatus === 'out' ? 'warn' : p.myStatus === 'champion' ? 'ok' : 'info'}`;
   show(mineMsg, Boolean(mine));
+}
+
+/** 투표 경기: 누르면 투표, 마감되면 결과 */
+function renderVote(p) {
+  const vote = p.vote;
+  const btns = { a: $('#voteA'), b: $('#voteB') };
+  for (const side of ['a', 'b']) {
+    btns[side].classList.remove('chosen', 'win', 'lose');
+    $(side === 'a' ? '#votesA' : '#votesB').textContent = '';
+  }
+  if (!vote) {
+    for (const b of Object.values(btns)) b.classList.add('noclick');
+    return;
+  }
+  show($('#playVote'), true);
+  const choice = session.myChoice;
+  const canVote = session.canVote;
+  for (const side of ['a', 'b']) {
+    btns[side].classList.toggle('noclick', !canVote);
+    btns[side].classList.toggle('chosen', choice === side);
+    btns[side].setAttribute('aria-pressed', String(choice === side));
+  }
+  $('#pvCount').textContent = `투표 ${vote.voted} / ${vote.total}`;
+  const msg = $('#pvMsg');
+  if (vote.state === 'open') {
+    show($('#playLook'), !vote.canVote);
+    msg.className = 'msg info';
+    msg.textContent = !vote.canVote ? '이번 경기는 구경만 해요. 다음 경기부터 투표할 수 있어요.'
+      : choice ? '✅ 투표했어요! 마감 전에는 다른 쪽을 눌러 바꿀 수 있어요.'
+      : '👆 더 마음에 드는 작품을 눌러 투표하세요!';
+  } else {
+    const r = vote.result ?? { a: 0, b: 0, winner: null };
+    const cast = r.a + r.b;
+    for (const side of ['a', 'b']) {
+      $(side === 'a' ? '#votesA' : '#votesB').textContent = `${r[side]}표 · ${cast ? Math.round((r[side] / cast) * 100) : 0}%`;
+      if (r.winner) btns[side].classList.add(r.winner === side ? 'win' : 'lose');
+    }
+    msg.className = 'msg ok';
+    msg.textContent = r.winner ? `투표 끝! ${p[r.winner]?.label ?? ''} 승리 🎉` : '동점이에요! 선생님이 골라요.';
+  }
 }

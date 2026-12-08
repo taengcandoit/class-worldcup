@@ -37,10 +37,24 @@
       <div class="sub" id="playRound"></div>
       <div class="status-big" id="playTitle"></div>
       <div class="play-vs hidden" id="playVs">
-        <div class="pv pv-a"><span class="sub">왼쪽</span><b id="playA"></b></div>
+        <button type="button" class="pv pv-a" id="voteA" data-choice="a">
+          <img class="pv-img hidden" id="thumbA" alt=""><span class="sub">왼쪽</span><b id="playA"></b><span class="pv-votes" id="votesA"></span>
+        </button>
         <div class="vs">VS</div>
-        <div class="pv pv-b"><span class="sub">오른쪽</span><b id="playB"></b></div>
+        <button type="button" class="pv pv-b" id="voteB" data-choice="b">
+          <img class="pv-img hidden" id="thumbB" alt=""><span class="sub">오른쪽</span><b id="playB"></b><span class="pv-votes" id="votesB"></span>
+        </button>
       </div>
+      <div class="vote-box hidden" id="playVote">
+        <div class="vote-bar"><div class="vote-fill" id="pvFill"></div></div>
+        <div class="row" style="margin-top:6px">
+          <span class="vote-time" id="pvTime"></span>
+          <div class="spacer"></div>
+          <span class="badge" id="pvCount"></span>
+        </div>
+        <div class="msg info" id="pvMsg" role="status"></div>
+      </div>
+      <img class="play-thumb hidden" id="playThumb" alt="">
       <div class="msg info" id="playMine"></div>
       <p class="sub" id="playLook" style="margin:10px 0 0">👀 선생님 화면을 봐 주세요!</p>
     </div>
