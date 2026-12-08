@@ -3,6 +3,7 @@ import { Host, ERROR_MESSAGES } from './net.mjs';
 import { TeacherSession, VOTE_SECONDS, STAGES, cleanSettings } from './teacher-session.mjs';
 import { PHASES } from './protocol.mjs';
 import { totalMatches } from './tournament.mjs';
+import { makeThumbnail } from './image.mjs';
 import { $, h, show, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
 
 const SETTINGS_KEY = 'class-wc-settings';
@@ -25,7 +26,12 @@ async function start() {
   const PeerClass = getPeerClass();
   if (!PeerClass) return startFailed(NO_PEER_MESSAGE);
 
-  session = new TeacherSession({ host: new Host({ PeerClass }), settings: loadSettings() });
+  session = new TeacherSession({
+    host: new Host({ PeerClass }),
+    settings: loadSettings(),
+    // 학생 화면용 작은 사진(작품당 한 번 만들어 학생마다 한 번씩만 보냄)
+    makeThumb: item => makeThumbnail(new Blob([item.data], { type: item.mime })),
+  });
   session.on('change', render);
   try {
     const code = await session.start();
@@ -63,20 +69,51 @@ $('#backBtn').addEventListener('click', () => session?.cancelTournament());
 $('#playBtn').addEventListener('click', () => session?.startPlay());
 
 // ── 진행 ──
+/** 고른 쪽을 강조한 뒤 done 실행 */
+function animatePick(side, done) {
+  animating = true;
+  $('#sideA').classList.remove('win', 'lose');
+  $('#sideB').classList.remove('win', 'lose');
+  $('#sideA').classList.add(side === 'a' ? 'win' : 'lose');
+  $('#sideB').classList.add(side === 'b' ? 'win' : 'lose');
+  setTimeout(() => {
+    animating = false;
+    if (session) done();
+    render();
+  }, PICK_ANIMATION_MS);
+}
 for (const el of [$('#sideA'), $('#sideB')]) {
   el.addEventListener('click', () => {
-    if (!session || animating || session.view?.kind !== 'match') return;
+    const v = session?.view;
+    if (!session || animating || v?.kind !== 'match') return;
     const side = el.dataset.side;
-    animating = true;
-    $('#sideA').classList.add(side === 'a' ? 'win' : 'lose');
-    $('#sideB').classList.add(side === 'b' ? 'win' : 'lose');
-    setTimeout(() => {
-      animating = false;
-      session?.pick(side);
-      render();
-    }, PICK_ANIMATION_MS);
+    if (!session.voteMode) return animatePick(side, () => session.pick(side));
+    const vote = v.vote;
+    // 투표 중: 선생님도 투표하는 경우(짝수)만 한 표 — 화면에는 어느 쪽인지 표시하지 않음
+    if (vote?.state === 'open') { if (vote.teacherVotes) session.teacherVote(side); return; }
+    // 동점: 선생님이 고름
+    if (vote?.state === 'closed' && vote.result.winner === null) animatePick(side, () => session.decideTie(side));
   });
 }
+$('#vCloseBtn').addEventListener('click', () => session?.closeVoteNow());
+$('#vRevoteBtn').addEventListener('click', () => { if (!animating) session?.revote(); });
+$('#vNextBtn').addEventListener('click', () => { if (!animating) session?.next(); });
+
+// 남은 시간 표시(0.2초마다)
+function updateVoteTimer() {
+  if (!session || $('#pVote').classList.contains('hidden')) return;
+  const vote = session.view?.vote;
+  if (!vote) return;
+  if (vote.state !== 'open') {
+    $('#vTime').textContent = '투표 마감';
+    $('#vFill').style.width = '0%';
+    return;
+  }
+  const left = Math.max(0, vote.endsAt - Date.now());
+  $('#vTime').textContent = `⏱ ${Math.ceil(left / 1000)}초`;
+  $('#vFill').style.width = `${Math.min(100, (left / (vote.seconds * 1000)) * 100)}%`;
+}
+setInterval(updateVoteTimer, 200);
 $('#byeNext').addEventListener('click', () => session?.ackBye());
 $('#undoBtn').addEventListener('click', () => { if (!animating) session?.undo(); });
 $('#stopBtn').addEventListener('click', () => {
@@ -221,12 +258,6 @@ function entryEl(clientId) {
 function renderPreview() {
   const t = session.tournament;
   const r1 = t.rounds[0];
-  const voteMode = session.settings.mode !== 'teacher';
-  $('#playBtn').disabled = voteMode;
-  const hint = $('#playHint');
-  hint.textContent = voteMode ? '학생 투표 진행은 다음 업데이트에서 열려요. 지금은 진행 설정에서 "선생님이 클릭"을 고르면 시작할 수 있어요.' : '';
-  show(hint, voteMode);
-
   $('#previewInfo').textContent = `작품 ${t.entries.length}개 · ${r1.name} ${r1.matches.length}경기`
     + (r1.bye ? ' + 부전승 1' : '') + ` · 전체 ${totalMatches(t.entries.length)}경기`;
   const cards = r1.matches.map((m, i) =>
@@ -273,13 +304,23 @@ function renderPlay() {
   show($('#pBye'), v.kind === 'bye');
   show($('#pChamp'), v.kind === 'champion');
 
+  const voting = v.kind === 'match' && Boolean(v.vote);
+  show($('#pVote'), voting);
+  $('#playView').classList.toggle('voting', voting); // 투표 막대만큼 사진을 조금 낮춤
+  $('#pVote').classList.toggle('closed', v.vote?.state === 'closed');
   if (v.kind === 'match') {
     $('#pRound').textContent = `${v.roundName} · ${v.matchIndex} / ${v.matchCount}경기`;
     $('#pProgress').textContent = `전체 ${v.played + 1} / ${v.total}경기`;
-    for (const el of [$('#sideA'), $('#sideB')]) el.classList.remove('win', 'lose');
-    setSide($('#sideA'), v.a);
-    setSide($('#sideB'), v.b);
-    $('#sideA').disabled = $('#sideB').disabled = false;
+    const sides = { a: $('#sideA'), b: $('#sideB') };
+    setSide(sides.a, v.a);
+    setSide(sides.b, v.b);
+    if (!animating) for (const el of Object.values(sides)) el.classList.remove('win', 'lose');
+    for (const el of Object.values(sides)) el.querySelector('.side-votes').textContent = '';
+    if (v.vote) renderVote(v, sides);
+    else {
+      for (const el of Object.values(sides)) el.classList.remove('noclick');
+      $('#pTip').textContent = '더 마음에 드는 작품을 누르면 다음 라운드로 올라가요.';
+    }
   } else if (v.kind === 'bye') {
     const label = session.labelOf(v.bye);
     $('#pRound').textContent = v.roundName;
@@ -301,6 +342,37 @@ function renderPlay() {
     const key = `${session.tournament.champion}:${session.tournament.rounds.length}`;
     if (confettiFor !== key) { confettiFor = key; showConfetti(); }
   }
+}
+
+function renderVote(v, sides) {
+  const vote = v.vote;
+  const open = vote.state === 'open';
+  const r = vote.result;
+  $('#vCount').textContent = `🗳 투표 ${vote.voted} / ${vote.total}`;
+  $('#vTeacher').textContent = !vote.teacherVotes ? ''
+    : vote.teacherVoted ? '✅ 선생님도 투표했어요' : '👩‍🏫 학생 수가 짝수라 선생님도 한 표!';
+  show($('#vCloseBtn'), open);
+  show($('#vRevoteBtn'), !open);
+  show($('#vNextBtn'), !open && r.winner !== null);
+  const clickable = open ? vote.teacherVotes : r.winner === null;
+  for (const el of Object.values(sides)) el.classList.toggle('noclick', !clickable);
+
+  if (open) {
+    $('#pTip').textContent = vote.teacherVotes && !vote.teacherVoted
+      ? '학생들이 투표하고 있어요. 선생님도 더 마음에 드는 작품을 눌러 투표하세요(어느 쪽인지 화면에 나오지 않아요).'
+      : '학생들이 투표하고 있어요. 결과는 투표가 끝나면 공개돼요.';
+  } else {
+    const cast = r.a + r.b;
+    for (const side of ['a', 'b']) {
+      const n = r[side];
+      sides[side].querySelector('.side-votes').textContent = `${n}표 · ${cast ? Math.round((n / cast) * 100) : 0}%`;
+      if (!animating && r.winner) sides[side].classList.add(r.winner === side ? 'win' : 'lose');
+    }
+    $('#pTip').textContent = r.winner
+      ? `${session.labelOf(v[r.winner])} 승리! "다음 경기"를 눌러 주세요.`
+      : '동점이에요! 선생님이 더 마음에 드는 작품을 눌러 주세요.';
+  }
+  updateVoteTimer();
 }
 
 function render() {

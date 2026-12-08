@@ -261,12 +261,11 @@ try {
   // ── 진행(선생님 클릭) ──
   await teacher.click('#makeBtn');
   await until(async () => await teacher.locator('#previewView').isVisible(), '대진표(진행용)');
-  assert.equal(await teacher.isDisabled('#playBtn'), true, '학생 투표 방식이면 아직 시작 불가');
-  assert.match(await text(teacher, '#playHint'), /다음 업데이트/);
+  assert.equal(await teacher.isDisabled('#playBtn'), false);
   await seg('mode', 'teacher').click();
   await seg('anonymous', 'true').click();
-  await until(async () => !(await teacher.isDisabled('#playBtn')), '시작 버튼 켜짐');
-  ok('학생 투표 방식이면 "시작하기" 잠김(안내), 선생님 클릭으로 바꾸면 켜짐');
+  await until(async () => (await teacher.locator('#bracket .entry-name').allInnerTexts()).every(n => /^작품 \d$/.test(n)), '익명 대진표');
+  ok('대진표 준비 → 선생님 클릭·익명으로 바꿈(진행 방식이 바뀌면 대진표 새로 만듦)');
 
   await teacher.click('#playBtn');
   await until(async () => await teacher.locator('#playView').isVisible(), '진행 화면');
@@ -294,6 +293,11 @@ try {
   const inMatch = [];
   for (const k of kids3) if ((await text(k, '#playMine')).includes('지금 내 작품의 경기')) inMatch.push(k);
   assert.equal(inMatch.length, 2, '경기에 나온 두 학생에게 "지금 내 작품의 경기"');
+  for (const k of kids3) {
+    await until(async () => (await k.locator('#thumbA').evaluate(img => img.naturalWidth)) > 0, '학생 화면 작은 사진');
+    assert.ok((await k.locator('#thumbB').evaluate(img => Math.max(img.naturalWidth, img.naturalHeight))) <= 360, '작은 사진은 긴 변 360px 이하');
+    assert.ok(await k.locator('#voteA.noclick').count(), '선생님 클릭 방식이면 학생은 누를 수 없음');
+  }
   await teacher.click('#sideA');
   await until(async () => (await teacher.locator('#sideA.win').count()) === 1, '고른 쪽 강조');
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
@@ -339,6 +343,77 @@ try {
   await until(async () => await teacher.locator('#collectView').isVisible(), '그만하기 → 작품 목록');
   assert.equal(await text(teacher, '#statSubmitted'), '3');
   ok('"같은 작품으로 다시 하기" → 새 대진표, 진행 중 "그만하기" → 작품 목록(작품 3개 그대로)');
+
+  // ── 학생 투표 ──
+  await seg('mode', 'vote').click();
+  await seg('voteSeconds', '10').click();
+  await seg('anonymous', 'false').click();
+  await teacher.click('#makeBtn');
+  await until(async () => await teacher.locator('#previewView').isVisible(), '투표용 대진표');
+  await teacher.click('#playBtn');
+  await until(async () => await teacher.locator('#pBye').isVisible(), '부전승 안내');
+  await teacher.click('#byeNext');
+  await until(async () => (await text(teacher, '#vTime')).includes('초'), '투표 시작');
+  assert.equal(await text(teacher, '#vCount'), '🗳 투표 0 / 3');
+  assert.equal(await text(teacher, '#vTeacher'), '', '학생 3명(홀수) → 선생님은 투표 안 함');
+  for (const k of kids3) {
+    await until(async () => (await text(k, '#pvMsg')).includes('눌러 투표하세요'), '학생 투표 안내');
+    await until(async () => (await k.locator('#thumbA').evaluate(img => img.naturalWidth)) > 0, '투표 화면 작은 사진');
+  }
+  await teacher.click('#sideA');
+  await wait(300);
+  assert.equal(await text(teacher, '#vCount'), '🗳 투표 0 / 3', '홀수면 선생님이 눌러도 투표 안 됨');
+  ok('학생 투표 시작(10초) → 선생님 화면에 남은 시간·투표 수, 학생 화면에 작은 사진과 투표 버튼');
+
+  const [v1, v2, v3] = kids3;
+  await v1.click('#voteA');
+  await v2.click('#voteB');
+  await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 2 / 3', '2명 투표');
+  assert.equal(await teacher.locator('#sideA .side-votes').innerText(), '', '마감 전에는 득표 숨김');
+  assert.equal(await teacher.locator('#sideB .side-votes').innerText(), '');
+  assert.match(await text(v1, '#pvMsg'), /투표했어요/);
+  assert.equal(await v1.locator('#voteA.chosen').count(), 1);
+  assert.equal(await v1.locator('#votesA').innerText(), '', '학생 화면도 득표 숨김');
+  await v1.click('#voteB');
+  await until(async () => (await v1.locator('#voteB.chosen').count()) === 1, '표 바꾸기');
+  await wait(300);
+  assert.equal(await text(teacher, '#vCount'), '🗳 투표 2 / 3', '바꿔도 한 사람은 한 표');
+  await v1.screenshot({ path: join(shots, '12-student-vote.png'), fullPage: true });
+  await teacher.screenshot({ path: join(shots, '13-teacher-vote.png') });
+  ok('투표·표 바꾸기 → 투표 수만 보이고 어느 쪽이 몇 표인지는 마감 전까지 숨김');
+
+  await v3.click('#voteB');
+  await until(async () => (await text(teacher, '#vTime')) === '투표 마감', '모두 투표 → 바로 마감');
+  assert.equal(await teacher.locator('#sideA .side-votes').innerText(), '0표 · 0%');
+  assert.equal(await teacher.locator('#sideB .side-votes').innerText(), '3표 · 100%');
+  assert.equal(await teacher.locator('#sideB.win').count(), 1);
+  assert.equal(await teacher.locator('#vNextBtn').isVisible(), true);
+  for (const k of kids3) await until(async () => (await k.locator('#votesB').innerText()) === '3표 · 100%', '학생 화면 결과 공개');
+  await teacher.screenshot({ path: join(shots, '14-teacher-vote-result.png') });
+  ok('모두 투표하면 시간 전에 바로 마감 → 선생님·학생 화면에 결과(0표 : 3표) 공개');
+
+  await teacher.click('#vNextBtn');
+  await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
+  await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 0 / 3', '결승 투표 시작');
+  for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('눌러 투표하세요'), '결승 투표 안내');
+  await v1.click('#voteA');
+  await v2.click('#voteB');
+  await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 2 / 3', '결승 2명 투표');
+  await teacher.click('#vCloseBtn');
+  await until(async () => (await text(teacher, '#pTip')).includes('동점'), '동점');
+  assert.equal(await teacher.locator('#vNextBtn').isVisible(), false);
+  for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('동점'), '학생 화면 동점 안내');
+  const champPick = await text(teacher, '#sideB .side-name');
+  await teacher.click('#sideB');
+  await until(async () => await teacher.locator('#pChamp').isVisible(), '동점 결정 → 우승');
+  assert.equal(await text(teacher, '#champName'), champPick);
+  for (const k of kids3) {
+    await until(async () => (await text(k, '#playTitle')) === `🏆 우승: ${champPick}`, '학생 우승 화면');
+    await until(async () => (await k.locator('#playThumb').evaluate(img => img.naturalWidth)) > 0, '우승작 작은 사진');
+  }
+  ok(`결승: "지금 마감"으로 1:1 동점 → 선생님이 골라 우승("${champPick}"), 학생 화면에도 우승작 사진`);
+  await teacher.click('#listBtn');
+  await until(async () => await teacher.locator('#collectView').isVisible(), '작품 목록');
 
   // ── 방 닫기 ──
   teacher.once('dialog', d => d.accept());

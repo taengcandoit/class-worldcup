@@ -24,8 +24,13 @@ export const H2C = Object.freeze({
   REPLACED: 'replaced', // {}                   같은 학생이 다른 창에서 들어와 이 창은 연결 해제
   SYNC: 'sync',       // { phase, submitted }   현재 단계와 내 작품 제출 여부(접속·변경 때마다)
   PHOTO_RESULT: 'photo-result', // { ok, reason? }  사진 받음/거절
-  PLAY: 'play',       // { view }               토너먼트 진행 화면(학생별: 내 작품 여부 포함)
+  PLAY: 'play',       // { view }               토너먼트 진행 화면(학생별: 내 작품 여부·투표 상태 포함)
+  THUMB: 'thumb',     // { key, mime, data }    학생 화면용 작은 사진(학생마다 작품당 한 번만 보냄)
 });
+
+/** 학생 화면용 작은 사진 크기 제한 */
+export const THUMB_MAX_BYTES = 150 * 1024;
+export const THUMB_KEY_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** 진행 단계 */
 export const PHASES = Object.freeze({

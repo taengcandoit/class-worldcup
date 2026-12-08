@@ -29,7 +29,7 @@ async function setup(n, settings) {
   let seed = 7;
   const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const host = new Host({ PeerClass: net.PeerClass, timers: clock, codeFn: () => '1234' });
-  const t = new TeacherSession({ host, now: clock.now, rng, settings });
+  const t = new TeacherSession({ host, now: clock.now, rng, settings, timers: clock });
   const code = await settle(t.start());
   const kids = [];
   for (let i = 0; i < n; i++) {
@@ -63,10 +63,13 @@ test('탈락 목록·첫 대진 번호', () => {
   assert.deepEqual(nums, [1, 2, 3, 4]);
 });
 
-test('진행 시작은 대진표 미리보기에서만, 학생 투표 방식은 아직 시작 불가', async () => {
+test('진행 시작은 대진표 미리보기에서만, 학생 투표 방식이면 선생님 클릭(pick)은 안 됨', async () => {
   const { t } = await setup(2, { mode: 'vote' });
-  assert.deepEqual(t.startPlay(), { ok: false, reason: 'vote-not-ready' });
+  assert.deepEqual(t.startPlay(), { ok: true });
+  assert.equal(t.pick('a'), false, '투표 방식에서는 선생님이 바로 고를 수 없음');
+  t.cancelTournament();
   t.updateSettings({ mode: 'teacher' });
+  t.createTournament();
   assert.deepEqual(t.startPlay(), { ok: true });
   assert.equal(t.stage, STAGES.PLAYING);
   assert.deepEqual(t.startPlay(), { ok: false, reason: 'no-tournament' });

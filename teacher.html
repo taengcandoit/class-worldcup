@@ -87,7 +87,6 @@
       <button type="button" class="ghost" id="shuffleBtn">🔀 다시 섞기</button>
       <button type="button" id="playBtn">▶ 시작하기</button>
     </div>
-    <p class="sub hint hidden" id="playHint"></p>
     <div class="bracket" id="bracket"></div>
   </div>
   </div>
@@ -105,13 +104,26 @@
       <button type="button" class="ghost" id="stopBtn">■ 그만하기</button>
     </div>
 
+    <div class="vote-panel hidden" id="pVote">
+      <div class="vote-bar"><div class="vote-fill" id="vFill"></div></div>
+      <div class="row">
+        <span class="vote-time" id="vTime"></span>
+        <span class="badge" id="vCount"></span>
+        <span class="sub" id="vTeacher"></span>
+        <div class="spacer"></div>
+        <button type="button" class="ghost" id="vCloseBtn">⏹ 지금 마감</button>
+        <button type="button" class="ghost" id="vRevoteBtn">🔁 다시 투표</button>
+        <button type="button" id="vNextBtn">다음 경기 →</button>
+      </div>
+    </div>
+
     <div class="duel" id="pMatch">
       <button type="button" class="side side-a" id="sideA" data-side="a">
-        <img alt=""><span class="side-name"></span>
+        <img alt=""><span class="side-name"></span><span class="side-votes"></span>
       </button>
       <div class="vs-big" aria-hidden="true">VS</div>
       <button type="button" class="side side-b" id="sideB" data-side="b">
-        <img alt=""><span class="side-name"></span>
+        <img alt=""><span class="side-name"></span><span class="side-votes"></span>
       </button>
     </div>
     <p class="sub play-tip" id="pTip">더 마음에 드는 작품을 누르면 다음 라운드로 올라가요.</p>
