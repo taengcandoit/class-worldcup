@@ -159,3 +159,33 @@ input.code-input { letter-spacing: 10px; text-align: center; font-weight: 800; f
 .pv { background: #f3f2ee; border-radius: 12px; padding: 10px; text-align: center; display: flex; flex-direction: column; }
 .pv b { font-size: 18px; overflow-wrap: anywhere; }
 .pv.mine { background: #fff4dc; box-shadow: 0 0 0 3px #ffd23f inset; }
+
+/* 투표(#8) */
+.vote-panel { background: #fff; border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.vote-bar { height: 10px; background: #ecebe7; border-radius: 999px; overflow: hidden; }
+.vote-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .2s linear; }
+.vote-time { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.vote-panel .row { margin-top: 8px; }
+.side-votes { font-size: 20px; font-weight: 900; color: var(--main); text-align: center; min-height: 0; }
+.side-votes:empty { display: none; }
+.side.noclick { cursor: default; }
+.side.noclick:hover { border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .vote-fill { transition: none; } }
+
+/* 학생: 투표 버튼·작은 사진 */
+button.pv { font: inherit; color: var(--ink); border: 0; cursor: pointer; gap: 2px; padding: 8px; font-weight: 400; display: flex; }
+button.pv.noclick { cursor: default; }
+.pv-img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #e6e3dc; border-radius: 8px; margin-bottom: 4px; }
+.pv-votes { font-weight: 900; color: var(--main); }
+.pv-votes:empty { display: none; }
+.pv.chosen { background: #eef0ff; box-shadow: 0 0 0 4px var(--main) inset; }
+.pv.mine.chosen { box-shadow: 0 0 0 4px var(--main) inset, 0 0 0 7px #ffd23f inset; }
+.pv.win { box-shadow: 0 0 0 4px #ffd23f inset; background: #fff8e1; }
+.pv.lose { opacity: .45; }
+.vote-box { margin-top: 12px; }
+.play-thumb { display: block; width: 100%; max-height: 40vh; object-fit: contain; background: #f0eee9; border-radius: 12px; margin-top: 12px; }
+#playView.voting .side img { height: min(46vh, 440px); }
+.vote-panel.closed .vote-bar { visibility: hidden; }
+@media (max-aspect-ratio: 1/1) {
+  #playView.voting .side img { height: 26vh; }
+}
