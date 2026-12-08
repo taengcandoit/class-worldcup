@@ -16,11 +16,23 @@
   </div>
 
   <div id="setupView">
-  <div class="card">
+  <!-- 새로고침 복구(#9) -->
+  <div class="card resume hidden" id="resumeCard">
+    <h2>🔄 하던 월드컵이 있어요</h2>
+    <p class="resume-info" id="resumeInfo"></p>
+    <p class="sub hint">이어서 하면 같은 참여 코드로 다시 열리고, 학생 화면은 잠시 뒤 저절로 다시 연결돼요.</p>
+    <div class="row" style="margin-top:12px">
+      <button type="button" id="resumeBtn">▶ 이어서 하기</button>
+      <button type="button" class="ghost" id="freshBtn">새로 시작</button>
+    </div>
+  </div>
+
+  <div class="card" id="codeCard">
     <div class="sub" style="text-align:center">참여 코드</div>
     <div class="code-big" id="code">····</div>
     <div class="join-url" id="joinUrl">방을 만드는 중…</div>
     <div id="startMsg" class="msg bad hidden" role="alert"></div>
+    <div id="codeNotice" class="msg hidden" role="status"></div>
     <div style="text-align:center"><button type="button" id="retryStart" class="hidden" style="margin-top:12px">다시 시도</button></div>
   </div>
 
