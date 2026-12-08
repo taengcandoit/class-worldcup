@@ -103,7 +103,7 @@ export class Host extends Emitter {
    * 방 만들기 → 참여 코드(4자리)
    * @param {{ code?: string, retries?: number, retryMs?: number }} [opts]
    *   code: 이 코드로 다시 열기(교사 새로고침 복구). 연결 서버가 옛 연결을 아직 붙잡고 있으면
-   *   retryMs 간격으로 retries번 더 시도하고, 그래도 안 되면 새 코드로 엎
+   *   retryMs 간격으로 retries번 더 시도하고, 그래도 안 되면 새 코드로 열기
    */
   async start({ code: preferred = null, retries = 10, retryMs = 2000 } = {}) {
     if (this.#peer) throw new Error('이미 방이 열려 있어요.');
