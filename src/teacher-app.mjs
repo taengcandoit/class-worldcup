@@ -4,6 +4,8 @@ import { TeacherSession, VOTE_SECONDS, STAGES, cleanSettings } from './teacher-s
 import { PHASES } from './protocol.mjs';
 import { totalMatches } from './tournament.mjs';
 import { makeThumbnail } from './image.mjs';
+import { openIdbStore } from './store.mjs';
+import { Recovery } from './recovery.mjs';
 import { $, h, show, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
 
 const SETTINGS_KEY = 'class-wc-settings';
@@ -13,16 +15,62 @@ const thumbs = new Map(); // clientId → { version, url } (사진이 바뀔 때
 let lightboxId = null;    // 크게 보고 있는 작품
 let animating = false;    // 고른 뒤 효과가 끝날 때까지 다른 클릭 막기
 let confettiFor = null;   // 효과를 이미 보여 준 우승 화면
+let recovery = null;      // 새로고침 복구용 저장(못 쓰는 브라우저면 null)
+let resumeFrom = null;    // 이어서 할 저장 기록
 const PICK_ANIMATION_MS = 650;
 
 function loadSettings() {
   try { return cleanSettings(JSON.parse(store.get(SETTINGS_KEY) ?? '{}')); } catch { return cleanSettings(); }
 }
 
-async function start() {
+// ── 시작: 저장된 기록이 있으면 이어서 할지 물어봄 ──
+async function boot() {
+  const db = await openIdbStore();
+  recovery = db ? new Recovery({ store: db }) : null;
+  const saved = recovery ? await recovery.load() : null;
+  const st = saved?.state;
+  if (!st || ((st.students?.length ?? 0) === 0 && (st.submissions?.items?.length ?? 0) === 0)) {
+    await recovery?.clear();
+    recovery?.resume();
+    return start();
+  }
+  resumeFrom = saved;
+  $('#resumeInfo').textContent = describeSaved(saved);
+  show($('#resumeCard'), true);
+  document.body.classList.add('choosing'); // 고를 때까지 다른 카드는 숨김
+  $('#resumeBtn').focus();
+}
+
+function describeSaved({ state, savedAt, photos }) {
+  const min = Math.max(0, Math.round((Date.now() - savedAt) / 60000));
+  const ago = min < 1 ? '방금' : min < 60 ? `${min}분 전` : `${Math.round(min / 60)}시간 전`;
+  const works = (state.submissions?.items ?? []).filter(i => photos.has(i.clientId)).length;
+  const t = state.tournament;
+  const stage = !t ? (state.submissions?.phase === 'closed' ? '제출 마감' : '제출 받는 중')
+    : !state.playing ? '대진표 준비' : t.champion ? '우승 결정' : '진행 중';
+  return `${ago} · 참여 코드 ${state.code} · 학생 ${state.students?.length ?? 0}명 · 작품 ${works}개 · ${stage}`;
+}
+
+$('#resumeBtn').addEventListener('click', () => {
+  show($('#resumeCard'), false);
+  document.body.classList.remove('choosing');
+  start(resumeFrom);
+});
+$('#freshBtn').addEventListener('click', async () => {
+  if (!confirm('저장된 작품과 진행 기록을 지우고 새로 시작할까요?')) return;
+  resumeFrom = null;
+  await recovery?.clear();
+  recovery?.resume();
+  show($('#resumeCard'), false);
+  document.body.classList.remove('choosing');
+  start();
+});
+
+async function start(saved = resumeFrom) {
   show($('#startMsg'), false);
   show($('#retryStart'), false);
-  $('#joinUrl').textContent = '방을 만드는 중…';
+  show($('#codeNotice'), false);
+  $('#joinUrl').textContent = saved ? `이전 코드 ${saved.state.code}로 다시 여는 중…` : '방을 만드는 중…';
   const PeerClass = getPeerClass();
   if (!PeerClass) return startFailed(NO_PEER_MESSAGE);
 
@@ -32,14 +80,39 @@ async function start() {
     // 학생 화면용 작은 사진(작품당 한 번 만들어 학생마다 한 번씩만 보냄)
     makeThumb: item => makeThumbnail(new Blob([item.data], { type: item.mime })),
   });
-  session.on('change', render);
+  let restored = null;
+  if (saved) {
+    try {
+      restored = session.restore(saved.state, saved.photos);
+      store.set(SETTINGS_KEY, JSON.stringify(session.settings));
+    } catch {
+      restored = null; // 기록이 망가졌으면 새 방으로
+    }
+  }
+  session.on('change', () => { render(); recovery?.scheduleSave(session); });
   try {
-    const code = await session.start();
+    const code = await session.start(restored ? { code: saved.state.code } : undefined);
+    resumeFrom = null;
     $('#code').textContent = code;
     const url = new URL('student.html', location.href);
     $('#joinUrl').textContent = `학생 주소: ${url.host}${url.pathname} → 코드 ${code} 입력`;
     $('#closeBtn').disabled = false;
     $('#endBtn').disabled = false;
+    if (saved) {
+      const notice = $('#codeNotice');
+      if (!restored) {
+        notice.className = 'msg warn';
+        notice.textContent = '저장된 기록을 읽지 못해서 새 방으로 열었어요.';
+      } else if (code !== saved.state.code) {
+        notice.className = 'msg warn';
+        notice.textContent = `이전 코드 ${saved.state.code}가 아직 사용 중이라 새 코드 ${code}로 열었어요. 학생들에게 새 코드를 알려 주세요(작품과 진행 상황은 그대로예요).`;
+      } else {
+        notice.className = 'msg ok';
+        notice.textContent = `이어서 열었어요(작품 ${restored.works}개). 학생 화면은 잠시 뒤 저절로 다시 연결돼요.`;
+      }
+      show(notice, true);
+    }
+    recovery?.saveNow(session);
     render();
   } catch (e) {
     session = null;
@@ -56,7 +129,7 @@ function startFailed(text) {
 }
 
 // ── 버튼 ──
-$('#retryStart').addEventListener('click', start);
+$('#retryStart').addEventListener('click', () => start());
 $('#closeBtn').addEventListener('click', () => session?.closeSubmissions());
 $('#reopenBtn').addEventListener('click', () => {
   if (!session) return;
@@ -105,7 +178,7 @@ function updateVoteTimer() {
   const vote = session.view?.vote;
   if (!vote) return;
   if (vote.state !== 'open') {
-    $('#vTime').textContent = '투표 마감';
+    $('#vTime').textContent = vote.interrupted ? '⏸ 투표 멈춤' : '투표 마감';
     $('#vFill').style.width = '0%';
     return;
   }
@@ -134,6 +207,7 @@ $('#endBtn').addEventListener('click', () => {
   closeLightbox();
   session.end();
   session = null;
+  recovery?.clear(); // 방을 닫으면 저장된 기록도 지움
   for (const t of thumbs.values()) URL.revokeObjectURL(t.url);
   thumbs.clear();
   $('#code').textContent = '····';
@@ -347,6 +421,7 @@ function renderPlay() {
 function renderVote(v, sides) {
   const vote = v.vote;
   const open = vote.state === 'open';
+  $('#pVote').classList.toggle('paused', Boolean(vote.interrupted));
   const r = vote.result;
   $('#vCount').textContent = `🗳 투표 ${vote.voted} / ${vote.total}`;
   $('#vTeacher').textContent = !vote.teacherVotes ? ''
@@ -368,9 +443,11 @@ function renderVote(v, sides) {
       sides[side].querySelector('.side-votes').textContent = `${n}표 · ${cast ? Math.round((n / cast) * 100) : 0}%`;
       if (!animating && r.winner) sides[side].classList.add(r.winner === side ? 'win' : 'lose');
     }
-    $('#pTip').textContent = r.winner
-      ? `${session.labelOf(v[r.winner])} 승리! "다음 경기"를 눌러 주세요.`
-      : '동점이에요! 선생님이 더 마음에 드는 작품을 눌러 주세요.';
+    $('#pTip').textContent = vote.interrupted
+      ? '새로고침으로 투표가 멈췄어요. 학생들이 다시 들어오면 "다시 투표"를 눌러 주세요.'
+      : r.winner
+        ? `${session.labelOf(v[r.winner])} 승리! "다음 경기"를 눌러 주세요.`
+        : '동점이에요! 선생님이 더 마음에 드는 작품을 눌러 주세요.';
   }
   updateVoteTimer();
 }
@@ -428,4 +505,4 @@ function render() {
   renderLightbox();
 }
 
-start();
+boot();

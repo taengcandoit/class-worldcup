@@ -57,7 +57,7 @@ for (const btn of [$('#voteA'), $('#voteB')]) {
 setInterval(() => {
   const vote = session?.state.play?.vote;
   if (!vote || $('#playVote').classList.contains('hidden')) return;
-  if (vote.state !== 'open') { $('#pvTime').textContent = '투표 마감'; $('#pvFill').style.width = '0%'; return; }
+  if (vote.state !== 'open') { $('#pvTime').textContent = vote.interrupted ? '⏸ 투표 멈춤' : '투표 마감'; $('#pvFill').style.width = '0%'; return; }
   const left = Math.max(0, vote.deadline - Date.now());
   $('#pvTime').textContent = `⏱ ${Math.ceil(left / 1000)}초`;
   $('#pvFill').style.width = `${Math.min(100, (left / ((vote.seconds || 20) * 1000)) * 100)}%`;
@@ -98,7 +98,8 @@ async function doJoin(code, name) {
   const PeerClass = getPeerClass();
   if (!PeerClass) { joinError(NO_PEER_MESSAGE); return false; }
   if (!session) {
-    session = new StudentSession({ client: new Client({ PeerClass }) });
+    // 선생님 화면이 새로고침되어도 돌아올 때까지 넉넉히(약 3분) 다시 연결을 시도
+    session = new StudentSession({ client: new Client({ PeerClass, maxRetries: 60 }) });
     session.on('change', render);
   }
   joinError('');
@@ -327,7 +328,8 @@ function renderVote(p) {
       $(side === 'a' ? '#votesA' : '#votesB').textContent = `${r[side]}표 · ${cast ? Math.round((r[side] / cast) * 100) : 0}%`;
       if (r.winner) btns[side].classList.add(r.winner === side ? 'win' : 'lose');
     }
-    msg.className = 'msg ok';
-    msg.textContent = r.winner ? `투표 끝! ${p[r.winner]?.label ?? ''} 승리 🎉` : '동점이에요! 선생님이 골라요.';
+    msg.className = vote.interrupted ? 'msg warn' : 'msg ok';
+    msg.textContent = vote.interrupted ? '선생님 화면이 다시 열렸어요. 선생님이 투표를 다시 열어 줄 거예요.'
+      : r.winner ? `투표 끝! ${p[r.winner]?.label ?? ''} 승리 🎉` : '동점이에요! 선생님이 골라요.';
   }
 }

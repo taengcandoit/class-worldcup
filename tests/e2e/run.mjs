@@ -396,6 +396,38 @@ try {
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
   await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 0 / 3', '결승 투표 시작');
   for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('눌러 투표하세요'), '결승 투표 안내');
+
+  // ── 선생님 화면 새로고침(투표 중) → 이어서 하기 ──
+  await v1.click('#voteA');
+  await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 1 / 3', '1명 투표');
+  await wait(800); // 저장(잠깐 모았다가 한 번에)
+  const acceptAll = d => d.accept().catch(() => {});
+  teacher.on('dialog', acceptAll); // "페이지를 나갈까요?" 확인
+  await teacher.reload();
+  teacher.off('dialog', acceptAll);
+  await until(async () => await teacher.locator('#resumeCard').isVisible(), '이어서 하기 안내');
+  const resumeInfo = await text(teacher, '#resumeInfo');
+  assert.match(resumeInfo, new RegExp(`참여 코드 ${code} · 학생 3명 · 작품 3개 · 진행 중`));
+  assert.equal(await teacher.locator('#codeCard').isVisible(), false);
+  assert.equal(await teacher.locator('#settingsCard').isVisible(), false, '고를 때까지 다른 카드는 숨김');
+  await teacher.screenshot({ path: join(shots, '15-teacher-resume.png') });
+  ok(`투표 중 선생님 화면 새로고침 → "하던 월드컵이 있어요"(${resumeInfo})`);
+
+  await teacher.click('#resumeBtn');
+  await until(async () => await teacher.locator('#playView').isVisible(), '이어서 진행 화면');
+  assert.equal(await text(teacher, '#pRound'), '결승 · 1 / 1경기');
+  await until(async () => (await text(teacher, '#vTime')) === '⏸ 투표 멈춤', '투표 멈춤 표시');
+  assert.match(await text(teacher, '#pTip'), /새로고침으로 투표가 멈췄어요/);
+  assert.equal(await text(teacher, '#pCode'), `참여 코드 ${code}`, '같은 참여 코드로 다시 열림');
+  for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('다시 열어 줄 거예요'), '학생 자동 재연결', 40000);
+  for (const k of kids3) assert.equal(await k.locator('#connBadge').innerText(), '연결됨');
+  ok('이어서 하기 → 같은 코드로 결승 화면 그대로(투표는 멈춤), 학생 3명 모두 저절로 다시 연결');
+
+  await teacher.click('#vRevoteBtn');
+  await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 0 / 3', '다시 투표');
+  for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('눌러 투표하세요'), '다시 투표 안내');
+  ok('"다시 투표" → 돌아온 학생 3명으로 새 투표');
+
   await v1.click('#voteA');
   await v2.click('#voteB');
   await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 2 / 3', '결승 2명 투표');
@@ -422,6 +454,11 @@ try {
   assert.equal(await s2.locator('#rejoinBtn').isVisible(), false);
   ok('방 닫기 → 학생 화면 "선생님이 방을 닫았어요"');
   await s2.screenshot({ path: join(shots, '4-student-ended.png'), fullPage: true });
+  await wait(300);
+  await teacher.reload();
+  await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '새 방');
+  assert.equal(await teacher.locator('#resumeCard').isVisible(), false, '닫은 방은 이어서 하기 안내가 없음');
+  ok('방을 닫은 뒤 새로고침하면 기록이 지워져 바로 새 방');
 
   // ── 연결 서버 장애 ──
   const s4ctx = await newDevice('학생4');

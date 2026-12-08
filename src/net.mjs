@@ -99,19 +99,48 @@ export class Host extends Emitter {
     this.#opts = { PeerClass, peerOptions, codeFn, heartbeatMs, timeoutMs, helloTimeoutMs, openTimeoutMs, maxCodeTries };
   }
 
-  /** 방 만들기 → 참여 코드(4자리) */
-  async start() {
+  /**
+   * 방 만들기 → 참여 코드(4자리)
+   * @param {{ code?: string, retries?: number, retryMs?: number }} [opts]
+   *   code: 이 코드로 다시 열기(교사 새로고침 복구). 연결 서버가 옛 연결을 아직 붙잡고 있으면
+   *   retryMs 간격으로 retries번 더 시도하고, 그래도 안 되면 새 코드로 열기
+   */
+  async start({ code: preferred = null, retries = 10, retryMs = 2000 } = {}) {
     if (this.#peer) throw new Error('이미 방이 열려 있어요.');
+    if (isValidCode(preferred)) {
+      for (let i = 0; i <= retries; i++) {
+        if (await this.#tryOpen(preferred) !== 'taken') return this.#opened(preferred);
+        if (i < retries) await new Promise(r => this.#timers.setTimeout(r, retryMs));
+      }
+    }
     const { maxCodeTries } = this.#opts;
     for (let i = 0; i < maxCodeTries; i++) {
       const code = this.#opts.codeFn();
       const result = await this.#tryOpen(code);
       if (result === 'taken') continue;
-      this.code = code;
-      this.#heartbeat = this.#timers.setInterval(() => this.#beat(), this.#opts.heartbeatMs);
-      return code;
+      return this.#opened(code);
     }
     throw new NetError('server', '쓸 수 있는 참여 코드를 찾지 못했어요.');
+  }
+
+  #opened(code) {
+    this.code = code;
+    this.#heartbeat = this.#timers.setInterval(() => this.#beat(), this.#opts.heartbeatMs);
+    return code;
+  }
+
+  /**
+   * 저장해 둔 학생 명단 되살리기(교사 새로고침 복구) — 방을 열기 전에 부름
+   * 학생들이 다시 연결되면 같은 학생·같은 이름으로 인식됨(김민수/김민수(2)가 뒤바뀌지 않게)
+   */
+  restoreStudents(list) {
+    const now = this.#timers.now();
+    for (const s of Array.isArray(list) ? list : []) {
+      if (!isValidClientId(s?.clientId) || this.#clients.has(s.clientId)) continue;
+      const name = typeof s.name === 'string' ? s.name.trim().slice(0, 20) : '';
+      if (!name) continue;
+      this.#clients.set(s.clientId, { clientId: s.clientId, name, conn: null, online: false, joinedAt: Number.isFinite(s.joinedAt) ? s.joinedAt : now, lastSeen: now });
+    }
   }
 
   #tryOpen(code) {

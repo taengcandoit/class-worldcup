@@ -23,6 +23,16 @@ export function cleanSettings(raw = {}) {
 
 const realTimers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id) };
 
+/** 투표 결과 세기(선생님 표 포함) */
+function tally(v) {
+  let a = 0, b = 0;
+  for (const c of v.votes.values()) c === 'a' ? a++ : b++;
+  if (v.teacherChoice === 'a') a++; else if (v.teacherChoice === 'b') b++;
+  return { a, b, eligible: v.voters.size + (v.teacherVotes ? 1 : 0), winner: a === b ? null : a > b ? 'a' : 'b' };
+}
+
+export const SAVE_VERSION = 1;
+
 /** 진행 단계(교사 화면 기준) */
 export const STAGES = Object.freeze({
   COLLECT: 'collect',   // 작품 모으기(제출 중이거나 마감)
@@ -81,7 +91,8 @@ export class TeacherSession extends Emitter {
     host.on('error', e => this.emit('error', e));
   }
 
-  start() { return this.#host.start(); }
+  /** 방 열기. code를 주면 그 코드로 다시 열기를 먼저 시도(새로고침 복구) */
+  start(opts) { return this.#host.start(opts); }
   get code() { return this.#host.code; }
   get students() { return this.#host.students; }
   get phase() { return this.submissions.phase; }
@@ -324,6 +335,7 @@ export class TeacherSession extends Emitter {
       total: v.voters.size + (v.teacherVotes ? 1 : 0),
       teacherVotes: v.teacherVotes,
       teacherVoted: v.teacherChoice !== null,
+      interrupted: v.interrupted === true, // 새로고침으로 멈춘 투표
       result: v.closed ? { ...v.result } : null, // 마감 전에는 결과를 숨김
     };
   }
@@ -381,10 +393,7 @@ export class TeacherSession extends Emitter {
     const v = this.#vote;
     this.#clearVoteTimer();
     v.closed = true;
-    let a = 0, b = 0;
-    for (const c of v.votes.values()) c === 'a' ? a++ : b++;
-    if (v.teacherChoice === 'a') a++; else if (v.teacherChoice === 'b') b++;
-    v.result = { a, b, eligible: v.voters.size + (v.teacherVotes ? 1 : 0), winner: a === b ? null : a > b ? 'a' : 'b' };
+    v.result = tally(v);
     this.#syncAll();
     this.emit('change');
   }
@@ -438,6 +447,89 @@ export class TeacherSession extends Emitter {
     const { a, b, eligible } = cur.vote.result;
     this.#record(cur.view, side, { a, b, eligible });
     return true;
+  }
+
+  // ───────────── 새로고침 복구(#9) ─────────────
+
+  /** 저장할 상태(사진 데이터 제외, JSON으로 바꿀 수 있는 값만) */
+  exportState() {
+    return {
+      v: SAVE_VERSION,
+      code: this.code,
+      settings: { ...this.settings },
+      students: this.#host.students.map(({ clientId, name, joinedAt }) => ({ clientId, name, joinedAt })),
+      submissions: this.submissions.exportMeta(),
+      tournament: this.tournament ? JSON.parse(JSON.stringify(this.tournament)) : null,
+      playing: this.#playing,
+      ackedByes: [...this.#ackedByes],
+      revealed: this.#revealed,
+      undo: this.#undo,
+      vote: this.#vote ? this.#saveVote(this.#vote) : null,
+    };
+  }
+
+  /**
+   * 저장해 둔 상태 되살리기 — 방을 열기(start) 전에 부름
+   * 사진이 빠졌거나 대진표가 맞지 않으면 그 부분은 버리고 가능한 만큼만 되살림
+   * @param {object} state exportState()로 저장한 값
+   * @param {Map<string, { version, mime, data }>} photos
+   * @returns {{ works: number, tournament: boolean }}
+   */
+  restore(state, photos) {
+    if (!state || state.v !== SAVE_VERSION) throw new Error('저장된 기록 형식이 맞지 않아요.');
+    this.settings = cleanSettings(state.settings);
+    this.#host.restoreStudents(state.students);
+    const works = this.submissions.restore(state.submissions, photos);
+
+    this.#resetPlay();
+    this.tournament = null;
+    if (state.tournament) {
+      try {
+        const t = restoreTournament(state.tournament, { rng: this.#rng });
+        if (t.entries.length >= 2 && t.entries.every(id => this.submissions.has(id))) this.tournament = t;
+      } catch { /* 대진표만 버림(작품은 그대로) */ }
+    }
+    if (this.tournament) {
+      this.#playing = state.playing === true;
+      this.#ackedByes = new Set((state.ackedByes ?? []).filter(Number.isInteger));
+      this.#revealed = state.revealed === true && this.tournament.champion !== null;
+      this.#undo = this.#playing && state.undo && typeof state.undo.t === 'string' ? state.undo : null;
+      if (this.#playing && this.voteMode) this.#restoreVote(state.vote);
+      this.#enterCurrent();
+      this.#prepareThumbs();
+    }
+    this.emit('change');
+    return { works, tournament: Boolean(this.tournament) };
+  }
+
+  /**
+   * 새로고침 순간의 투표 되살리기
+   * - 마감된 투표: 결과 그대로
+   * - 열려 있던 투표: 그때까지의 표로 멈춤(interrupted) → 학생들이 돌아오면 "다시 투표"
+   * - 기록이 없거나 맞지 않으면: 0표로 멈춘 투표(바로 새 투표를 열면 접속한 학생이 없어 투표자가 0명이 됨)
+   */
+  #restoreVote(saved) {
+    const view = this.view;
+    if (view?.kind !== 'match') return;
+    const round = view.roundNumber, index = view.matchIndex - 1;
+    let vote = null;
+    try {
+      if (saved) vote = this.#loadVote(saved);
+    } catch { vote = null; }
+    if (!vote || vote.round !== round || vote.index !== index || typeof vote.key !== 'string') {
+      vote = {
+        key: `v${this.#voteSeq + 1}`, round, index, voters: new Set(), votes: new Map(),
+        teacherVotes: false, teacherChoice: null, seconds: this.settings.voteSeconds,
+        endsAt: this.#now(), closed: false, result: null, timer: null,
+      };
+    }
+    if (!vote.closed) {
+      vote.closed = true;
+      vote.result = tally(vote);
+      vote.interrupted = true;
+    }
+    this.#voteSeq = Math.max(this.#voteSeq, Number(vote.key.slice(1)) || 0);
+    this.#vote = vote;
   }
 
   #saveVote(v) {
@@ -535,6 +627,7 @@ export class TeacherSession extends Emitter {
           myChoice: vote.votes.get(clientId) ?? null,
           voted: v.vote.voted,
           total: v.vote.total,
+          interrupted: v.vote.interrupted,
           result: v.vote.result, // 마감 전에는 null(선생님 표도 따로 알리지 않음)
         };
       }
