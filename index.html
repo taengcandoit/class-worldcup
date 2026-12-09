@@ -4,38 +4,232 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>우리 반 월드컵</title>
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<div class="wrap narrow">
-  <h1>🏆 우리 반 월드컵</h1>
-  <p class="sub">반 친구들의 작품으로 토너먼트를 열어요.</p>
-
-  <div class="choose" style="margin-top:20px">
-    <a href="teacher.html" id="goTeacher">👩‍🏫 선생님<small>방을 만들고 진행해요</small></a>
-    <a href="student.html" id="goStudent">🧒 학생<small>참여 코드로 들어가요</small></a>
-  </div>
-
-  <div class="card guide" id="guide">
-    <h2>👩‍🏫 선생님 사용법</h2>
-    <ol>
-      <li><b>선생님</b>을 눌러 방을 열고, 참여 코드를 TV(칠판)에 띄워요.</li>
-      <li>학생들은 <b>학생</b>에서 코드와 이름을 넣고 작품 사진을 올려요.</li>
-      <li>작품이 모이면 토너먼트를 만들어 진행하고, 끝나면 우승 사진·대진표를 저장해요.</li>
-    </ol>
-  </div>
-
-  <p class="sub" style="margin-top:24px;font-size:14px;text-align:center">
-    처음 쓰는 교실이라면 <a href="test.html">연결 테스트</a>로 학교 와이파이를 먼저 확인해 보세요.
-  </p>
-  <div class="footer">by.아기강최</div>
-</div>
 <script>
-  // 주소에 참여 코드가 있으면(예: ?code=1234) 학생 화면으로 바로 이동
+  // 옛 학생 링크(?code=1234)로 들어오면 선생님 방을 열지 말고 학생 화면으로
   (function () {
     var code = new URLSearchParams(location.search).get('code');
-    if (code && /^\d{4}$/.test(code)) location.replace('student.html?code=' + code);
+    if (code && /^\d{4}$/.test(code)) { window.__toStudent = true; location.replace('student.html?code=' + code); }
   })();
 </script>
+<link rel="stylesheet" href="styles.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="margin-bottom:12px">
+    <h1>🏆 우리 반 월드컵</h1>
+    <div class="spacer"></div>
+    <button type="button" class="ghost" id="soundBtn" aria-pressed="true">🔊 효과음</button>
+    <button type="button" class="ghost" id="endBtn" disabled>방 닫기</button>
+  </div>
+
+  <div id="setupView">
+  <!-- 새로고침 복구(#9) -->
+  <div class="card resume hidden" id="resumeCard">
+    <h2>🔄 하던 월드컵이 있어요</h2>
+    <p class="resume-info" id="resumeInfo"></p>
+    <p class="sub hint">이어서 하면 같은 참여 코드로 다시 열리고, 학생 화면은 잠시 뒤 저절로 다시 연결돼요.</p>
+    <div class="row" style="margin-top:12px">
+      <button type="button" id="resumeBtn">▶ 이어서 하기</button>
+      <button type="button" class="ghost" id="freshBtn">새로 시작</button>
+    </div>
+  </div>
+
+  <div class="card" id="codeCard">
+    <div class="join-box">
+      <div class="qr" id="qrBox" aria-label="학생 참여 QR"></div>
+      <div class="join-info">
+        <div class="sub">참여 코드</div>
+        <div class="code-big" id="code">····</div>
+        <div class="join-url" id="joinUrl">방을 만드는 중…</div>
+        <button type="button" class="ghost" id="qrBigBtn" disabled>🔍 QR 크게 보기</button>
+      </div>
+    </div>
+    <div id="startMsg" class="msg bad hidden" role="alert"></div>
+    <div id="codeNotice" class="msg hidden" role="status"></div>
+    <div style="text-align:center"><button type="button" id="retryStart" class="hidden" style="margin-top:12px">다시 시도</button></div>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div><b id="statOnline">0</b>접속한 학생</div>
+      <div><b id="statSubmitted">0</b>제출한 작품</div>
+      <div><b id="statPhase">제출 중</b>단계</div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" id="closeBtn" disabled>📥 제출 마감</button>
+      <button type="button" class="ghost hidden" id="reopenBtn">제출 다시 받기</button>
+      <div class="spacer"></div>
+      <button type="button" id="makeBtn" disabled>🎲 랜덤 토너먼트 만들기</button>
+    </div>
+    <p class="sub hint" id="makeHint">작품이 2개 이상 모이면 토너먼트를 만들 수 있어요.</p>
+  </div>
+
+  <div class="card" id="settingsCard">
+    <h2>진행 설정</h2>
+    <div class="setting">
+      <span class="setting-label">제출자 이름</span>
+      <div class="seg" role="radiogroup" aria-label="제출자 이름">
+        <button type="button" data-set="anonymous" data-value="false">보이기</button>
+        <button type="button" data-set="anonymous" data-value="true">익명</button>
+      </div>
+    </div>
+    <div class="setting">
+      <span class="setting-label">고르는 방법</span>
+      <div class="seg" role="radiogroup" aria-label="고르는 방법">
+        <button type="button" data-set="mode" data-value="teacher">선생님이 클릭</button>
+        <button type="button" data-set="mode" data-value="vote">학생 투표</button>
+      </div>
+    </div>
+    <div class="setting" id="voteSecondsRow">
+      <span class="setting-label">투표 시간</span>
+      <div class="seg" role="radiogroup" aria-label="투표 시간" id="voteSecondsSeg"></div>
+    </div>
+    <p class="sub hint" id="settingsHint"></p>
+  </div>
+
+  <!-- 작품 모으기 -->
+  <div id="collectView">
+    <div class="card">
+      <h2>제출한 작품 <span class="sub" style="font-size:14px;font-weight:400">눌러서 크게 보기·삭제</span></h2>
+      <div class="grid" id="grid"></div>
+      <p class="sub" id="emptyGrid">아직 제출한 작품이 없어요.</p>
+    </div>
+
+    <div class="card">
+      <h2>아직 안 낸 학생</h2>
+      <div class="chips" id="waiting"></div>
+      <p class="sub" id="emptyWaiting">모두 냈거나 아직 들어온 학생이 없어요.</p>
+    </div>
+  </div>
+
+  <!-- 첫 대진표 미리보기 -->
+  <div id="previewView" class="card hidden">
+    <div class="row">
+      <h2 style="margin:0">첫 대진표</h2>
+      <span class="sub" id="previewInfo"></span>
+      <div class="spacer"></div>
+      <button type="button" class="ghost" id="backBtn">← 작품 목록으로</button>
+      <button type="button" class="ghost" id="shuffleBtn">🔀 다시 섞기</button>
+      <button type="button" id="playBtn">▶ 시작하기</button>
+    </div>
+    <div class="bracket" id="bracket"></div>
+  </div>
+
+  <details class="card guide" id="guide">
+    <summary>👩‍🏫 처음이라면: 사용법 3줄</summary>
+    <ol>
+      <li>이 화면을 TV(칠판)에 띄우면 참여 코드와 <b>QR</b>이 나와요.</li>
+      <li>학생들은 QR을 찍거나 주소창에 <b>주소/참여 코드</b>를 입력해 들어와, 이름을 넣고 작품 사진을 올려요.</li>
+      <li>작품이 모이면 토너먼트를 만들어 진행하고, 끝나면 우승 사진·대진표를 저장해요.</li>
+    </ol>
+    <p class="sub hint">처음 쓰는 교실이라면 <a href="test.html">연결 테스트</a>로 학교 와이파이를 먼저 확인해 보세요.</p>
+  </details>
+  </div>
+
+  <!-- 진행 화면 -->
+  <div id="playView" class="hidden">
+    <div class="row play-top">
+      <div>
+        <div class="round-name" id="pRound"></div>
+        <div class="sub" id="pProgress"></div>
+      </div>
+      <div class="spacer"></div>
+      <span class="badge" id="pCode"></span>
+      <button type="button" class="ghost" id="pQrBtn" title="늦게 온 학생이 들어올 수 있게 QR을 크게 띄워요">📱 참여 QR</button>
+      <button type="button" class="ghost" id="undoBtn">↩ 되돌리기</button>
+      <button type="button" class="ghost" id="stopBtn">■ 그만하기</button>
+    </div>
+
+    <div class="vote-panel hidden" id="pVote">
+      <div class="vote-bar"><div class="vote-fill" id="vFill"></div></div>
+      <div class="row">
+        <span class="vote-time" id="vTime"></span>
+        <span class="badge" id="vCount"></span>
+        <span class="sub" id="vTeacher"></span>
+        <div class="spacer"></div>
+        <button type="button" class="ghost" id="vCloseBtn">⏹ 지금 마감</button>
+        <button type="button" class="ghost" id="vRevoteBtn">🔁 다시 투표</button>
+        <button type="button" id="vNextBtn">다음 경기 →</button>
+      </div>
+    </div>
+
+    <div class="final-banner hidden" id="pFinal" aria-hidden="true">🔥 결승전 🔥</div>
+    <div class="duel" id="pMatch">
+      <button type="button" class="side side-a" id="sideA" data-side="a">
+        <img alt=""><span class="side-name"></span><span class="side-votes"></span>
+      </button>
+      <div class="vs-big" aria-hidden="true">VS</div>
+      <button type="button" class="side side-b" id="sideB" data-side="b">
+        <img alt=""><span class="side-name"></span><span class="side-votes"></span>
+      </button>
+    </div>
+    <p class="sub play-tip" id="pTip">더 마음에 드는 작품을 누르면 다음 라운드로 올라가요.</p>
+
+    <div class="bye-card hidden" id="pBye">
+      <div class="bye-title">🎟 부전승!</div>
+      <img id="byeImg" alt="">
+      <div class="side-name" id="byeName"></div>
+      <p class="sub" id="byeText"></p>
+      <button type="button" class="big" id="byeNext" style="max-width:360px">다음 경기 →</button>
+    </div>
+
+    <div class="champ hidden" id="pChamp">
+      <div class="champ-title">🏆 우승</div>
+      <img id="champImg" alt="">
+      <div class="champ-name" id="champName"></div>
+      <div class="row" style="justify-content:center;margin-top:16px">
+        <button type="button" id="revealBtn">🙈 누구 작품인지 공개</button>
+        <button type="button" class="ghost" id="againBtn">🔀 같은 작품으로 다시 하기</button>
+        <button type="button" class="ghost" id="listBtn">작품 목록으로</button>
+      </div>
+      <div class="row save-row" style="justify-content:center;margin-top:10px">
+        <button type="button" class="ghost" id="saveChampBtn">🖼 우승 사진 저장</button>
+        <button type="button" class="ghost" id="saveBracketBtn">📊 전체 대진표 저장</button>
+        <button type="button" class="ghost" id="reportBtn">📋 수업 기록 복사</button>
+      </div>
+      <p class="sub hint" id="saveMsg" role="status"></p>
+      <textarea class="report hidden" id="reportText" readonly rows="9" aria-label="수업 기록"></textarea>
+      <div class="confetti" id="confetti" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="footer">by.아기강최</div>
+</div>
+
+<!-- 참여 QR 크게 보기(TV용) -->
+<div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-modal="true" aria-label="참여 QR 크게 보기">
+  <div class="qr-big" id="qrBig"></div>
+  <div class="qr-big-info">
+    <div class="sub">참여 코드</div>
+    <div class="code-big" id="qrBigCode"></div>
+    <div class="qr-big-url" id="qrBigUrl"></div>
+    <p class="sub">카메라로 QR을 찍거나, 주소창에 위 주소를 입력하세요.</p>
+    <button type="button" class="ghost" id="qrCloseBtn">닫기 (Esc)</button>
+  </div>
+</div>
+
+<!-- 결승 시작 연출 -->
+<div class="final-intro hidden" id="finalIntro" aria-hidden="true"><span>결승전!</span></div>
+
+<!-- 작품 크게 보기 -->
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="작품 크게 보기">
+  <div class="lb-inner">
+    <div class="row lb-top">
+      <b id="lbName"></b>
+      <span class="sub" id="lbIndex"></span>
+      <div class="spacer"></div>
+      <button type="button" class="danger" id="lbDelete">🗑 삭제</button>
+      <button type="button" class="ghost" id="lbClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="lb-body">
+      <button type="button" class="ghost lb-nav" id="lbPrev" aria-label="이전 작품">‹</button>
+      <img id="lbImg" alt="">
+      <button type="button" class="ghost lb-nav" id="lbNext" aria-label="다음 작품">›</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/teacher-app.mjs"></script>
 </body>
 </html>

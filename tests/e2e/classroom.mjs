@@ -7,7 +7,7 @@
 // - 사진 폴더에 tall.jpg, drawing.png 필요
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { startServer } from './server.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -26,8 +26,7 @@ const PORT = 8766;
 const BASE = `http://localhost:${PORT}`;
 const fakePeer = readFileSync(join(here, 'fake-peerjs.js'), 'utf8');
 
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
-await new Promise(r => setTimeout(r, 800));
+const server = await startServer(root, PORT); // vercel.json의 rewrites(짧은 주소)까지 적용
 const browser = await playwright.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const pages = [];
 const errors = [];
@@ -71,7 +70,7 @@ const rng = (seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2
 
 try {
   const t0 = Date.now();
-  const teacher = await open('/teacher.html', '교사', { width: 1280, height: 900 });
+  const teacher = await open('/', '교사', { width: 1280, height: 900 });
   await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드');
   const code = await text(teacher, '#code');
   // 효과음은 끔(테스트 기기에서 소리 안 나게) — 버튼이 동작하는지도 함께 확인
@@ -82,7 +81,9 @@ try {
   const kids = [];
   const names = Array.from({ length: COUNT }, (_, i) => `학생${String(i + 1).padStart(2, '0')}`);
   for (const [i, name] of names.entries()) {
-    const k = await open(`/student.html?code=${code}`, name);
+    // 절반은 QR·짧은 주소(/코드), 나머지는 학생 화면에서 코드를 직접 입력
+    const k = await open(i % 2 ? `/${code}` : '/student.html', name);
+    if (i % 2 === 0) await k.fill('#inCode', code);
     await k.fill('#inName', name);
     await k.click('#joinBtn');
     await until(async () => (await text(k, '#phaseInfo')).includes('작품 사진을 올려 주세요'), `${name} 참여`);
@@ -215,5 +216,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
-  server.kill();
+  server.close();
 }

@@ -4,7 +4,8 @@
 // - 사진 폴더에 big.jpg, tall.jpg, drawing.png, photo.heic, notes.txt 필요
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { startServer } from './server.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -22,8 +23,7 @@ const PORT = 8765;
 const BASE = `http://localhost:${PORT}`;
 const fakePeer = readFileSync(join(here, 'fake-peerjs.js'), 'utf8');
 
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
-await new Promise(r => setTimeout(r, 800));
+const server = await startServer(root, PORT); // vercel.json의 rewrites(짧은 주소)까지 적용
 
 const browser = await playwright.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const pages = [];          // 모든 페이지(메시지 전달 대상)
@@ -77,25 +77,50 @@ async function download(page, sel, saveAs) {
   await dl.saveAs(path);
   return { name: dl.suggestedFilename(), path };
 }
+/** 화면의 QR을 실제로 읽기(OpenCV가 있으면) → 글자 | null(읽을 도구 없음) */
+function readQR(png) {
+  try {
+    return execFileSync('python3', ['-c', 'import cv2,sys; t,_,_=cv2.QRCodeDetector().detectAndDecode(cv2.imread(sys.argv[1])); print(t)', png], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch { return null; }
+}
 let step = 0;
 const ok = msg => console.log(`✅ ${++step}. ${msg}`);
 
 try {
   // ── 교사 ──
   const tctx = await newDevice('교사', { width: 1280, height: 900 });
-  const teacher = await open(tctx, '/teacher.html', '교사');
+  const teacher = await open(tctx, '/', '교사');
   await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드 표시');
   const code = await text(teacher, '#code');
   assert.equal(await teacher.isDisabled('#makeBtn'), true);
   ok(`교사 방 만들기 → 코드 ${code}, 작품이 없으면 "토너먼트 만들기" 비활성`);
 
-  // ── 첫 화면 안내 ──
-  const home = await open(await newDevice('첫화면', { width: 1024, height: 800 }), '/', '첫화면');
-  assert.match(await text(home, '#guide'), /선생님 사용법/);
-  assert.equal(await home.locator('#guide li').count(), 3);
-  assert.equal(await text(home, '.footer'), 'by.아기강최');
-  await home.screenshot({ path: join(shots, '16-home-guide.png'), fullPage: true });
-  ok('첫 화면에 선생님 사용법 3줄과 by.아기강최');
+  // ── 학생 참여 QR(#21) ──
+  const joinLink = `${BASE}/${code}`;
+  assert.equal(await teacher.locator('#qrBox').getAttribute('data-url'), joinLink);
+  assert.equal(await teacher.locator('#qrBox svg').count(), 1);
+  assert.equal(await text(teacher, '#joinUrl'), `QR을 찍거나 주소창에 localhost:${PORT}/${code}`);
+  await teacher.locator('#qrBox').screenshot({ path: join(shots, 'qr-small.png') });
+  const readSmall = readQR(join(shots, 'qr-small.png'));
+  if (readSmall !== null) assert.equal(readSmall, joinLink, '화면의 QR을 찍으면 학생 입장 주소');
+  await teacher.click('#qrBigBtn');
+  assert.equal(await teacher.locator('#qrOverlay').isVisible(), true);
+  assert.equal(await text(teacher, '#qrBigCode'), code);
+  assert.equal(await text(teacher, '#qrBigUrl'), `localhost:${PORT}/${code}`);
+  await teacher.screenshot({ path: join(shots, '19-teacher-qr-big.png') });
+  const readBig = readQR(join(shots, '19-teacher-qr-big.png'));
+  if (readBig !== null) assert.equal(readBig, joinLink, '크게 띄운 QR도 같은 주소');
+  await teacher.keyboard.press('Escape');
+  assert.equal(await teacher.locator('#qrOverlay').isVisible(), false);
+  await teacher.screenshot({ path: join(shots, '16-teacher-home.png') });
+  ok(`첫 화면 = 선생님 화면: 참여 코드 옆 QR(${readSmall === null ? '읽기 도구 없어 모양만 확인' : '찍으면 ' + readSmall}), QR 크게 보기·Esc로 닫기`);
+
+  // ── 사용법 3줄 ──
+  assert.match(await text(teacher, '#guide summary'), /사용법 3줄/);
+  assert.equal(await teacher.locator('#guide li').count(), 3);
+  assert.equal(await teacher.locator('#guide a[href="test.html"]').count(), 1);
+  assert.equal(await text(teacher, '.footer'), 'by.아기강최');
+  ok('선생님 화면에 사용법 3줄(펼치기)·연결 테스트 링크·by.아기강최');
 
   // ── 효과음 켜기/끄기 ──
   assert.equal(await text(teacher, '#soundBtn'), '🔊 효과음');
@@ -112,7 +137,7 @@ try {
   const s1 = await open(s1ctx, `/?code=${code}`, '학생1');
   await s1.waitForURL(/student\.html\?code=/);
   assert.equal(await s1.inputValue('#inCode'), code);
-  ok('첫 화면에서 코드 주소로 들어오면 학생 화면 + 코드 자동 입력');
+  ok('옛 학생 링크(/?code=)로 들어오면 선생님 방을 열지 않고 학생 화면 + 코드 자동 입력');
 
   // 이름 없이 들어가기 → 안내
   await s1.click('#joinBtn');
@@ -138,12 +163,14 @@ try {
 
   // ── 학생2: 같은 이름 ──
   const s2ctx = await newDevice('학생2');
-  const s2 = await open(s2ctx, `/student.html?code=${code}`, '학생2');
+  const s2 = await open(s2ctx, `/${code}`, '학생2'); // QR·짧은 주소
+  assert.equal(await s2.inputValue('#inCode'), code, '짧은 주소로 들어오면 코드 자동 입력');
   await s2.fill('#inName', '김민수');
   await s2.click('#joinBtn');
   await until(async () => await s2.locator('#main').isVisible(), '학생2 참여');
   assert.equal(await text(s2, '#myName'), '김민수(2)');
-  ok('같은 이름 → "김민수(2)"로 구분');
+  assert.equal(new URL(s2.url()).pathname + new URL(s2.url()).search, `/student.html?code=${code}`, '들어간 뒤 주소는 학생 화면 주소로(새로고침 대비)');
+  ok('짧은 주소(/코드)로 입장 → 코드 자동 입력, 같은 이름은 "김민수(2)"로 구분');
 
   // 사진이 아닌 파일, 아이폰 HEIC
   await s2.setInputFiles('#inFile', join(photos, 'notes.txt'));
@@ -192,7 +219,9 @@ try {
 
   // 이름에 HTML
   const s3ctx = await newDevice('학생3');
-  const s3 = await open(s3ctx, `/student.html?code=${code}`, '학생3');
+  const s3 = await open(s3ctx, '/student.html', '학생3'); // QR·주소 없이 코드를 직접 입력
+  assert.equal(await s3.inputValue('#inCode'), '');
+  await s3.fill('#inCode', code);
   await s3.fill('#inName', '<b>굵게</b>');
   await s3.click('#joinBtn');
   await until(async () => await s3.locator('#main').isVisible(), '학생3 참여');
@@ -310,6 +339,11 @@ try {
   for (const k of kids3) byeMine.push((await text(k, '#playMine')).includes('부전승'));
   assert.equal(byeMine.filter(Boolean).length, 1, '부전승 작품 주인 1명에게만 "내 작품이 부전승"');
   ok('시작 → 선생님 화면은 진행 화면만, 부전승 안내 먼저(익명 "작품 n"), 학생 화면은 진행 카드로 바뀌고 부전승 주인에게 안내');
+  await teacher.click('#pQrBtn');
+  assert.equal(await teacher.locator('#qrOverlay').isVisible(), true, '진행 중에도 늦게 온 학생용 QR');
+  await teacher.click('#qrCloseBtn');
+  assert.equal(await teacher.locator('#qrOverlay').isVisible(), false);
+  ok('진행 중 "📱 참여 QR" → 늦게 온 학생용 QR 크게 보기 → 닫기');
 
   await teacher.click('#byeNext');
   await until(async () => await teacher.locator('#pMatch').isVisible(), '1라운드 경기');
@@ -512,6 +546,8 @@ try {
     assert.equal(await k.evaluate(() => ['#preview', '#thumbA', '#thumbB', '#playThumb'].filter(id => document.querySelector(id)?.getAttribute('src')).length), 0, '학생 화면의 사진을 모두 비움');
   }
   assert.equal(await teacher.locator('#grid img').count(), 0);
+  assert.equal(await teacher.locator('#qrBox svg').count(), 0, '방을 닫으면 QR도 지움');
+  assert.equal(await teacher.isDisabled('#qrBigBtn'), true);
   ok('방 닫기 → 학생 화면 "선생님이 방을 닫았어요"');
   await s2.screenshot({ path: join(shots, '4-student-ended.png'), fullPage: true });
   await wait(300);
@@ -539,6 +575,13 @@ try {
 
   await teacher.screenshot({ path: join(shots, '5-teacher-final.png'), fullPage: true });
 
+  // 옛 선생님 주소(teacher.html) → 첫 화면
+  const oldT = await open(await newDevice('옛 선생님 주소', { width: 1024, height: 800 }), '/teacher.html', '옛선생님주소');
+  await oldT.waitForURL(`${BASE}/`);
+  await until(async () => /^\d{4}$/.test(await text(oldT, '#code')), '옛 주소로도 방 열림');
+  await oldT.close();
+  ok('옛 선생님 주소(teacher.html)로 들어와도 첫 화면(선생님 화면)으로');
+
   // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
   const s6ctx = await browser.newContext();
   await s6ctx.route('https://unpkg.com/**', r => r.abort());
@@ -560,5 +603,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
-  server.kill();
+  server.close();
 }
