@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/:code(\\d{4})", "destination": "/student.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)\\.mjs",
