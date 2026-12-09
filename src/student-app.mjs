@@ -4,6 +4,7 @@ import { StudentSession } from './student-session.mjs';
 import { compressImage, ImageError, IMAGE_MESSAGES } from './image.mjs';
 import { PHASES } from './protocol.mjs';
 import { $, show, kb, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
+import { codeFromLocation } from './join-link.mjs';
 
 const NAME_KEY = 'class-wc-name';
 
@@ -15,9 +16,9 @@ let localError = null;    // 사진 고르기 단계의 오류(이 기기 안에
 let lastInfo = null;      // 압축 결과 안내
 
 // ── 시작 ──
-const params = new URLSearchParams(location.search);
-const codeFromUrl = params.get('code');
-if (codeFromUrl && /^\d{4}$/.test(codeFromUrl)) $('#inCode').value = codeFromUrl;
+// QR·짧은 주소(/1234) 또는 ?code=1234 로 들어오면 코드를 미리 채움
+const codeFromUrl = codeFromLocation(location.href);
+if (codeFromUrl) $('#inCode').value = codeFromUrl;
 $('#inName').value = store.get(NAME_KEY) ?? '';
 ($('#inCode').value ? $('#inName') : $('#inCode')).focus();
 
@@ -119,7 +120,8 @@ async function doJoin(code, name) {
   if (!r.ok) { joinError(r.message); return false; }
   joined = { code, name };
   store.set(NAME_KEY, name);
-  history.replaceState(null, '', `?code=${code}`);
+  // 짧은 주소(/1234)로 들어왔어도 새로고침하면 같은 학생 화면이 열리게
+  history.replaceState(null, '', `student.html?code=${code}`);
   render();
   return true;
 }
