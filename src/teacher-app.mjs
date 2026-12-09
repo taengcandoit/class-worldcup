@@ -8,6 +8,8 @@ import { openIdbStore } from './store.mjs';
 import { Recovery } from './recovery.mjs';
 import { createSound } from './sound.mjs';
 import { champCaption, resultFileName, loadPhoto, drawChampion, drawBracket, downloadCanvas } from './result-image.mjs';
+import { qrSvg } from './qr.mjs';
+import { joinUrl, shortAddress } from './join-link.mjs';
 import { $, h, show, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
 
 const SETTINGS_KEY = 'class-wc-settings';
@@ -118,8 +120,7 @@ async function start(saved = resumeFrom) {
     const code = await session.start(restored ? { code: saved.state.code } : undefined);
     resumeFrom = null;
     $('#code').textContent = code;
-    const url = new URL('student.html', location.href);
-    $('#joinUrl').textContent = `학생 주소: ${url.host}${url.pathname} → 코드 ${code} 입력`;
+    showJoinQr(code);
     $('#closeBtn').disabled = false;
     $('#endBtn').disabled = false;
     if (saved) {
@@ -151,6 +152,40 @@ function startFailed(text) {
   show(m, true);
   show($('#retryStart'), true);
 }
+
+// ── 학생 참여 QR(#21) ──
+function showJoinQr(code) {
+  const url = joinUrl(code, location.href);
+  const short = shortAddress(code, location.href);
+  const svg = qrSvg(url, { label: `참여 QR: ${short}` });
+  $('#qrBox').innerHTML = svg; // 직접 만든 SVG(숫자와 주소만 들어감)
+  $('#qrBox').dataset.url = url;
+  $('#qrBig').innerHTML = svg;
+  $('#qrBigCode').textContent = code;
+  $('#qrBigUrl').textContent = short;
+  $('#joinUrl').textContent = `QR을 찍거나 주소창에 ${short}`;
+  $('#qrBigBtn').disabled = false;
+}
+function clearJoinQr() {
+  closeQrOverlay();
+  for (const id of ['#qrBox', '#qrBig']) $(id).replaceChildren();
+  delete $('#qrBox').dataset.url;
+  $('#qrBigBtn').disabled = true;
+}
+function openQrOverlay() {
+  if (!session?.code) return;
+  closeLightbox();
+  show($('#qrOverlay'), true);
+  $('#qrCloseBtn').focus();
+}
+function closeQrOverlay() { show($('#qrOverlay'), false); }
+$('#qrBigBtn').addEventListener('click', openQrOverlay);
+$('#pQrBtn').addEventListener('click', openQrOverlay);
+$('#qrCloseBtn').addEventListener('click', closeQrOverlay);
+$('#qrOverlay').addEventListener('click', e => { if (e.target.id === 'qrOverlay') closeQrOverlay(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#qrOverlay').classList.contains('hidden')) closeQrOverlay();
+});
 
 // ── 버튼 ──
 $('#retryStart').addEventListener('click', () => start());
@@ -311,6 +346,7 @@ $('#endBtn').addEventListener('click', () => {
   for (const t of thumbs.values()) URL.revokeObjectURL(t.url);
   thumbs.clear();
   $('#code').textContent = '····';
+  clearJoinQr();
   $('#joinUrl').textContent = '방을 닫았어요. 새로고침하면 새 방을 만들 수 있어요.';
   for (const id of ['#closeBtn', '#endBtn', '#makeBtn']) $(id).disabled = true;
   show($('#reopenBtn'), false);
@@ -620,4 +656,5 @@ function render() {
   renderLightbox();
 }
 
-boot();
+// 옛 학생 링크(?code=)로 들어온 경우에는 방을 열지 않음(첫 화면 위쪽 스크립트가 학생 화면으로 보냄)
+if (!window.__toStudent) boot();
