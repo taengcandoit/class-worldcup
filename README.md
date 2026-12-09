@@ -25,6 +25,7 @@
 - `src/store.mjs`, `src/recovery.mjs` — 교사 새로고침 복구: 브라우저 저장소(IndexedDB)에 학생 명단·작품·대진표·진행 상황 저장, 바뀐 사진만 다시 씀 (#9)
 - `src/result-image.mjs` — 우승 사진·전체 대진표 이미지(위치 계산은 테스트, 그리기는 canvas) (#10)
 - `src/sound.mjs` — 효과음(파일 없이 브라우저에서 만든 소리), 켜기/끄기 저장 (#10)
+- `src/lesson-log.mjs` — 수업 기록: 걸린 시간·최대 동시 접속·끊긴 기기 수·새로고침 횟수(학생 이름은 담지 않음) (#11)
 - `src/teacher-app.mjs`, `src/student-app.mjs`, `src/ui.mjs` — 화면 그리기
 
 ## 연결 규칙
@@ -69,6 +70,11 @@
 - **방 닫기**: 학생 연결 종료 + 선생님 쪽 작품·대진표·작은 사진·새로고침 기록 삭제 + 학생 기기의 받은 사진도 삭제
 - 첫 화면에 선생님 사용법 3줄
 
+## 교실 테스트(#11)
+- 체크리스트: [`docs/classroom-checklist.md`](docs/classroom-checklist.md) — 사전 점검 결과, 실제 기기 점검, 수업 날 할 일, 문제 생겼을 때
+- 우승 화면의 **📋 수업 기록 복사** → GitHub Issues의 **"수업 테스트 기록"** 양식에 붙여 넣고 학생 의견을 덧붙이기
+- 선생님 새로고침으로 투표가 멈추면 "다시 연결된 학생 n / n명"이 보임 → 다 돌아오면 **다시 투표**
+
 ## 작업 규칙
 - 기능은 이슈 단위로 나누고, 이슈마다 브랜치 → PR → 자동 검사 통과 후 병합합니다.
 - 자동 검사: HTML 속 스크립트 문법 검사, `tests/` 단위 테스트 (`node --test`)
@@ -78,6 +84,7 @@
 node scripts/check-html.mjs        # HTML·모듈 문법 검사
 node --test tests/*.test.mjs       # 단위 테스트
 node tests/e2e/run.mjs /tmp/e2e    # 실제 크롬 테스트(Playwright 필요, 사진 폴더 필요)
+node tests/e2e/classroom.mjs /tmp/e2e 13   # 교실 리허설: 학생 13명 × 4가지 조합으로 우승까지
 ```
 브라우저 테스트는 인터넷 없이 돌도록 PeerJS 대신 `tests/e2e/fake-peerjs.js`를 끼워 넣고,
 교사 1명과 학생 여러 명을 서로 다른 기기처럼 띄워 참여·업로드·마감·재접속·방 닫기를 확인합니다.
