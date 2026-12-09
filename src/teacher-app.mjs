@@ -273,6 +273,23 @@ async function saveResult(kind) {
 $('#saveChampBtn').addEventListener('click', () => saveResult('champion'));
 $('#saveBracketBtn').addEventListener('click', () => saveResult('bracket'));
 
+// 수업 기록 복사(#11) — 복사가 안 되는 브라우저면 글 상자를 보여 줘서 직접 복사
+$('#reportBtn').addEventListener('click', async () => {
+  if (!session) return;
+  const text = session.lessonReport();
+  const box = $('#reportText');
+  box.value = text;
+  show(box, true);
+  try {
+    await navigator.clipboard.writeText(text);
+    saveMsg('✅ 수업 기록을 복사했어요. GitHub "수업 테스트 기록" 이슈에 붙여 넣고, 학생 의견을 덧붙여 주세요.', 'ok-text');
+  } catch {
+    box.focus();
+    box.select();
+    saveMsg('아래 글을 길게 눌러(또는 Ctrl+C) 복사해 주세요.', '');
+  }
+});
+
 // 결승 시작 연출(잠깐 크게 "결승전!")
 function showFinalIntro() {
   const el = $('#finalIntro');
@@ -504,7 +521,7 @@ function renderPlay() {
     $('#champName').textContent = label;
     show($('#revealBtn'), session.settings.anonymous && !session.revealed);
     const key = `${session.tournament.champion}:${session.tournament.rounds.length}`;
-    if (confettiFor !== key) { confettiFor = key; showConfetti(); sound.play('fanfare'); saveMsg(''); }
+    if (confettiFor !== key) { confettiFor = key; showConfetti(); sound.play('fanfare'); saveMsg(''); show($('#reportText'), false); }
   }
 }
 
@@ -517,7 +534,9 @@ function renderVote(v, sides) {
   $('#pVote').classList.toggle('paused', Boolean(vote.interrupted));
   const r = vote.result;
   $('#vCount').textContent = `🗳 투표 ${vote.voted} / ${vote.total}`;
-  $('#vTeacher').textContent = !vote.teacherVotes ? ''
+  const back = session.students.filter(s => s.online).length;
+  $('#vTeacher').textContent = vote.interrupted ? `👥 다시 연결된 학생 ${back} / ${session.students.length}명`
+    : !vote.teacherVotes ? ''
     : vote.teacherVoted ? '✅ 선생님도 투표했어요' : '👩‍🏫 학생 수가 짝수라 선생님도 한 표!';
   show($('#vCloseBtn'), open);
   show($('#vRevoteBtn'), !open);
@@ -537,7 +556,7 @@ function renderVote(v, sides) {
       if (!animating && r.winner) sides[side].classList.add(r.winner === side ? 'win' : 'lose');
     }
     $('#pTip').textContent = vote.interrupted
-      ? '새로고침으로 투표가 멈췄어요. 학생들이 다시 들어오면 "다시 투표"를 눌러 주세요.'
+      ? '새로고침으로 투표가 멈췄어요. 학생 화면은 15초쯤 뒤 저절로 다시 연결돼요. 다 돌아오면 "다시 투표"를 눌러 주세요.'
       : r.winner
         ? `${session.labelOf(v[r.winner])} 승리! "다음 경기"를 눌러 주세요.`
         : '동점이에요! 선생님이 더 마음에 드는 작품을 눌러 주세요.';

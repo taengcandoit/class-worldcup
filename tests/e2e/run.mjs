@@ -475,6 +475,7 @@ try {
   assert.equal(await text(teacher, '#pCode'), `참여 코드 ${code}`, '같은 참여 코드로 다시 열림');
   for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('다시 열어 줄 거예요'), '학생 자동 재연결', 40000);
   for (const k of kids3) assert.equal(await k.locator('#connBadge').innerText(), '연결됨');
+  await until(async () => (await text(teacher, '#vTeacher')) === '👥 다시 연결된 학생 3 / 3명', '돌아온 학생 수');
   ok('이어서 하기 → 같은 코드로 결승 화면 그대로(투표는 멈춤), 학생 3명 모두 저절로 다시 연결');
 
   await teacher.click('#vRevoteBtn');

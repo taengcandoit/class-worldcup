@@ -4,6 +4,7 @@
 import { Emitter } from './net.mjs';
 import { C2H, H2C, PHASES, PHOTO_REJECT, PHOTO_INVALID_REASONS, THUMB_MAX_BYTES, makeClientId } from './protocol.mjs';
 import { Submissions } from './submissions.mjs';
+import { LessonLog } from './lesson-log.mjs';
 import {
   createTournament, restoreTournament, currentMatch, currentRound, recordResult,
   eliminatedIds, entryNumber, totalMatches, playedMatches, MODES,
@@ -65,6 +66,8 @@ export class TeacherSession extends Emitter {
   #tokens = new Map();    // clientId → 학생에게 보여도 되는 무작위 표식(clientId는 절대 보내지 않음)
   #sentThumbs = new Map(); // clientId(받는 학생) → 이미 보낸 사진 key 모음
   #ended = false;          // 방을 닫았는지
+  #log;                    // 수업 기록(#11)
+  #finishLogged = false;   // 지금 토너먼트의 우승을 기록했는지(되돌렸다 다시 골라도 한 번만)
 
   constructor({ host, now = () => Date.now(), rng = Math.random, settings, timers = realTimers, makeThumb = null }) {
     super();
@@ -74,6 +77,10 @@ export class TeacherSession extends Emitter {
     this.#timers = timers;
     this.#makeThumb = makeThumb;
     if (settings) this.settings = cleanSettings(settings);
+    this.#log = new LessonLog({ now });
+    const logStudent = s => this.#log.student(s.clientId, s.online, this.#host.students.filter(x => x.online).length);
+    host.on('student-join', logStudent);
+    host.on('student-update', logStudent);
 
     // 새로 들어오거나 다시 연결되면 그 기기에는 사진이 없을 수 있으므로 처음부터 다시 보냄
     host.on('student-join', s => { this.#sentThumbs.delete(s.clientId); this.#sync(s.clientId); this.emit('change'); });
@@ -93,7 +100,19 @@ export class TeacherSession extends Emitter {
   }
 
   /** 방 열기. code를 주면 그 코드로 다시 열기를 먼저 시도(새로고침 복구) */
-  start(opts) { return this.#host.start(opts); }
+  async start(opts) {
+    const code = await this.#host.start(opts);
+    this.#log.opened();
+    return code;
+  }
+
+  /** 수업 기록(걸린 시간·끊긴 기기 수 등) */
+  get log() { return this.#log; }
+
+  /** 개선 이슈에 붙여 넣을 수업 기록 글 */
+  lessonReport() {
+    return this.#log.report({ students: this.#host.students.length, works: this.submissions.count, settings: this.settings });
+  }
   get code() { return this.#host.code; }
   get students() { return this.#host.students; }
   get phase() { return this.submissions.phase; }
@@ -245,6 +264,7 @@ export class TeacherSession extends Emitter {
     if (this.stage !== STAGES.PREVIEW) return { ok: false, reason: 'no-tournament' };
     this.#resetPlay();
     this.#playing = true;
+    this.#log.playStarted();
     this.#enterCurrent();
     this.#syncAll();
     this.emit('change');
@@ -299,6 +319,7 @@ export class TeacherSession extends Emitter {
   #record(view, side, votes) {
     this.#undo = { t: JSON.stringify(this.tournament), acked: [...this.#ackedByes], vote: this.#vote ? this.#saveVote(this.#vote) : null };
     recordResult(this.tournament, view[side], votes ?? undefined);
+    if (this.tournament.champion !== null && !this.#finishLogged) { this.#finishLogged = true; this.#log.finished(); }
     this.#enterCurrent();
     this.#syncAll();
     this.emit('change');
@@ -466,6 +487,8 @@ export class TeacherSession extends Emitter {
       revealed: this.#revealed,
       undo: this.#undo,
       vote: this.#vote ? this.#saveVote(this.#vote) : null,
+      lesson: this.#log.toJSON(),
+      finishLogged: this.#finishLogged,
     };
   }
 
@@ -480,6 +503,8 @@ export class TeacherSession extends Emitter {
     if (!state || state.v !== SAVE_VERSION) throw new Error('저장된 기록 형식이 맞지 않아요.');
     this.settings = cleanSettings(state.settings);
     this.#host.restoreStudents(state.students);
+    this.#log.restore(state.lesson);
+    this.#log.resumed(this.#host.students.map(s => s.clientId));
     const works = this.submissions.restore(state.submissions, photos);
 
     this.#resetPlay();
@@ -495,6 +520,7 @@ export class TeacherSession extends Emitter {
       this.#ackedByes = new Set((state.ackedByes ?? []).filter(Number.isInteger));
       this.#revealed = state.revealed === true && this.tournament.champion !== null;
       this.#undo = this.#playing && state.undo && typeof state.undo.t === 'string' ? state.undo : null;
+      this.#finishLogged = state.finishLogged === true || this.tournament.champion !== null;
       if (this.#playing && this.voteMode) this.#restoreVote(state.vote);
       this.#enterCurrent();
       this.#prepareThumbs();
@@ -641,6 +667,7 @@ export class TeacherSession extends Emitter {
   #makeTournament() {
     const ids = this.submissions.list().map(i => i.clientId);
     this.tournament = createTournament(ids, { mode: this.settings.mode, rng: this.#rng });
+    this.#finishLogged = false;
     this.#prepareThumbs();
   }
 
