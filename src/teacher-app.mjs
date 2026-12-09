@@ -64,6 +64,7 @@ async function boot() {
   $('#resumeInfo').textContent = describeSaved(saved);
   show($('#resumeCard'), true);
   document.body.classList.add('choosing'); // 고를 때까지 다른 카드는 숨김
+  $('#endBtn').disabled = false; // 고르기 전에도 방 닫기 가능(#23)
   $('#resumeBtn').focus();
 }
 
@@ -96,6 +97,7 @@ async function start(saved = resumeFrom) {
   show($('#startMsg'), false);
   show($('#retryStart'), false);
   show($('#codeNotice'), false);
+  $('#endBtn').disabled = true; // 방이 열릴 때까지
   $('#joinUrl').textContent = saved ? `이전 코드 ${saved.state.code}로 다시 여는 중…` : '방을 만드는 중…';
   const PeerClass = getPeerClass();
   if (!PeerClass) return startFailed(NO_PEER_MESSAGE);
@@ -335,8 +337,18 @@ function showFinalIntro() {
   clearTimeout(showFinalIntro.timer);
   showFinalIntro.timer = setTimeout(() => show(el, false), FINAL_INTRO_MS);
 }
-$('#endBtn').addEventListener('click', () => {
-  if (!session) return;
+$('#endBtn').addEventListener('click', async () => {
+  if (!session) {
+    // "하던 월드컵이 있어요"에서 고르기 전(방이 아직 안 열림): 저장된 기록만 지우고 닫음(#23)
+    if (!resumeFrom) return;
+    if (!confirm('방을 닫을까요? 저장된 작품과 진행 기록이 지워져요.')) return;
+    resumeFrom = null;
+    await recovery?.clear();
+    show($('#resumeCard'), false);
+    document.body.classList.remove('choosing');
+    showClosed();
+    return;
+  }
   if (!confirm('방을 닫을까요? 학생들의 연결이 끊기고, 받은 작품도 사라져요.')) return;
   closeLightbox();
   session.end();
@@ -345,6 +357,11 @@ $('#endBtn').addEventListener('click', () => {
   recovery?.clear(); // 방을 닫으면 저장된 기록도 지움
   for (const t of thumbs.values()) URL.revokeObjectURL(t.url);
   thumbs.clear();
+  showClosed();
+});
+
+/** 방을 닫은 뒤 화면 */
+function showClosed() {
   $('#code').textContent = '····';
   clearJoinQr();
   $('#joinUrl').textContent = '방을 닫았어요. 새로고침하면 새 방을 만들 수 있어요.';
@@ -356,7 +373,7 @@ $('#endBtn').addEventListener('click', () => {
   show($('#collectView'), true);
   $('#grid').replaceChildren();
   $('#waiting').replaceChildren();
-});
+}
 
 // 설정 버튼(보이기/익명, 선생님 클릭/학생 투표, 투표 시간)
 $('#voteSecondsSeg').replaceChildren(...VOTE_SECONDS.map(sec =>
