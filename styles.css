@@ -29,6 +29,7 @@ button, .btn {
 }
 button:disabled { background: #c4c4c4; cursor: not-allowed; }
 button.ghost, .btn.ghost { background: #ecebe7; color: #333; }
+button.ghost:disabled { background: #ecebe7; color: #aaa; opacity: .6; } /* 꺼진 회색 버튼은 흐리게(#23) */
 button.danger { background: var(--bad); }
 button.big, .btn.big { font-size: 20px; padding: 18px 22px; width: 100%; }
 
