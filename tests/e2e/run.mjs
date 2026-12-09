@@ -582,6 +582,32 @@ try {
   await oldT.close();
   ok('옛 선생님 주소(teacher.html)로 들어와도 첫 화면(선생님 화면)으로');
 
+  // ── "하던 월드컵이 있어요"에서 바로 방 닫기(#23) ──
+  const t2 = await open(await newDevice('선생님2', { width: 1024, height: 800 }), '/', '선생님2');
+  await until(async () => /^\d{4}$/.test(await text(t2, '#code')), '선생님2 방');
+  const code2 = await text(t2, '#code');
+  const s7 = await open(await newDevice('학생7'), `/${code2}`, '학생7');
+  await s7.fill('#inName', '마');
+  await s7.click('#joinBtn');
+  await until(async () => (await text(t2, '#statOnline')) === '1', '선생님2 학생 1명');
+  await wait(800); // 저장
+  const accept2 = d => d.accept().catch(() => {});
+  t2.on('dialog', accept2); // "페이지를 나갈까요?"·"방을 닫을까요?" 확인
+  await t2.reload();
+  await until(async () => await t2.locator('#resumeCard').isVisible(), '선생님2 이어서 하기 안내');
+  assert.equal(await t2.isEnabled('#endBtn'), true, '고르기 전에도 방 닫기를 누를 수 있음');
+  await t2.click('#endBtn');
+  await until(async () => (await text(t2, '#joinUrl')).includes('방을 닫았어요'), '고르기 전 방 닫기');
+  assert.equal(await t2.locator('#resumeCard').isVisible(), false);
+  assert.equal(await text(t2, '#code'), '····');
+  assert.equal(await t2.isDisabled('#endBtn'), true);
+  assert.equal(await t2.locator('#qrBigBtn').evaluate(b => getComputedStyle(b).opacity), '0.6', '꺼진 회색 버튼은 흐리게');
+  await t2.reload();
+  await until(async () => /^\d{4}$/.test(await text(t2, '#code')), '선생님2 새 방');
+  assert.equal(await t2.locator('#resumeCard').isVisible(), false, '닫았으니 이어서 하기 안내 없음');
+  t2.off('dialog', accept2);
+  ok('"하던 월드컵이 있어요"에서 바로 방 닫기 → 저장 기록 지움, 새로고침하면 새 방 / 꺼진 버튼은 흐리게');
+
   // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
   const s6ctx = await browser.newContext();
   await s6ctx.route('https://unpkg.com/**', r => r.abort());
