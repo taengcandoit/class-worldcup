@@ -71,6 +71,8 @@ const rng = (seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2
 try {
   const t0 = Date.now();
   const teacher = await open('/', '교사', { width: 1280, height: 900 });
+  await until(() => teacher.locator('#startCard').isVisible(), '수업 시작하기 화면'); // #29
+  await teacher.click('#startBtn');
   await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드');
   const code = await text(teacher, '#code');
   // 효과음은 끔(테스트 기기에서 소리 안 나게) — 버튼이 동작하는지도 함께 확인
