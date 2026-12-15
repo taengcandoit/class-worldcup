@@ -2,6 +2,7 @@
 import { Client, ERROR_MESSAGES } from './net.mjs';
 import { StudentSession } from './student-session.mjs';
 import { compressImage, ImageError, IMAGE_MESSAGES } from './image.mjs';
+import { FACING, cameraConstraints, nextFacing, cameraError, shotSize, drawFrame, stopStream } from './camera.mjs';
 import { PHASES } from './protocol.mjs';
 import { $, show, kb, getPeerClass, NO_PEER_MESSAGE, store } from './ui.mjs';
 import { codeFromLocation } from './join-link.mjs';
@@ -119,6 +120,106 @@ for (const btn of document.querySelectorAll('.zoom-btn')) btn.addEventListener('
 $('#zoomClose').addEventListener('click', closeZoom);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeZoom(); });
 
+// ── 바로 찍기(#27): 화면 안 카메라 → 찍기 → 다시 찍기 / 이 사진 보내기 ──
+let camStream = null;          // 켜져 있는 카메라
+let camFacing = FACING.BACK;   // 처음엔 뒤쪽 카메라(없으면 있는 카메라)
+let camShot = null;            // 찍은 사진 { blob, url }
+let camOpen = false;
+let camTry = 0;                // 카메라를 켜는 도중 닫거나 바꾸면 늦게 온 결과는 버림
+
+function camAvailable() {
+  return window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === 'function';
+}
+async function openCamera() {
+  if (!session || camOpen || $('#camBtn').disabled) return;
+  if (!camAvailable()) {
+    localError = cameraError(null, { secure: window.isSecureContext, supported: Boolean(navigator.mediaDevices?.getUserMedia) });
+    render();
+    return;
+  }
+  localError = null;
+  camOpen = true;
+  show($('#camView'), true);
+  setCamReview(false);
+  await startCamera();
+}
+async function startCamera() {
+  const myTry = ++camTry;
+  stopStream(camStream);
+  camStream = null;
+  $('#camShot').disabled = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(camFacing));
+  } catch (err) {
+    if (myTry !== camTry || !camOpen) return;
+    closeCamera();
+    localError = cameraError(err); // 사진첩에서 고르기 버튼 바로 위에 안내
+    render();
+    return;
+  }
+  if (myTry !== camTry || !camOpen) { stopStream(stream); return; }
+  camStream = stream;
+  const video = $('#camVideo');
+  video.srcObject = stream;
+  try { await video.play(); } catch { /* 자동 재생이 막혀도 화면은 나옴 */ }
+  $('#camView').dataset.facing = camFacing;
+  $('#camShot').disabled = false;
+  $('#camShot').focus();
+}
+function setCamReview(review) {
+  $('#camView').classList.toggle('review', review);
+  show($('#camVideo'), !review);
+  show($('#camShotImg'), review);
+  show($('#camRetake'), review);
+  show($('#camUse'), review);
+}
+function clearShot() {
+  if (camShot) URL.revokeObjectURL(camShot.url);
+  camShot = null;
+  $('#camShotImg').removeAttribute('src');
+}
+function closeCamera() {
+  if (!camOpen) return;
+  camOpen = false;
+  camTry++;
+  stopStream(camStream);
+  camStream = null;
+  $('#camVideo').srcObject = null;
+  clearShot();
+  setCamReview(false);
+  show($('#camView'), false);
+}
+async function takeShot() {
+  const video = $('#camVideo');
+  if (!camStream || !video.videoWidth) return;
+  const { width, height } = shotSize(video.videoWidth, video.videoHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  drawFrame(canvas.getContext('2d'), video, width, height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  canvas.width = canvas.height = 0;
+  if (!blob || !camOpen) return;
+  clearShot();
+  camShot = { blob, url: URL.createObjectURL(blob) };
+  $('#camShotImg').src = camShot.url;
+  setCamReview(true);
+  $('#camUse').focus();
+}
+$('#camBtn').addEventListener('click', openCamera);
+$('#camClose').addEventListener('click', closeCamera);
+$('#camShot').addEventListener('click', takeShot);
+$('#camRetake').addEventListener('click', () => { clearShot(); setCamReview(false); $('#camShot').focus(); });
+$('#camSwitch').addEventListener('click', () => { camFacing = nextFacing(camFacing); startCamera(); });
+$('#camUse').addEventListener('click', async () => {
+  if (!camShot) return;
+  const file = new File([camShot.blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  closeCamera();
+  await pickPhoto(file); // 사진첩에서 고른 사진과 똑같이 줄여서 보냄
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && camOpen) closeCamera(); });
+
 $('#retryBtn').addEventListener('click', () => {
   localError = null;
   session?.retry();
@@ -202,6 +303,7 @@ function render() {
   show($('#ended'), Boolean(ended));
   if (ended) {
     closeZoom();
+    closeCamera();
     document.body.classList.remove('playing');
     if (st.connection === 'closed') releaseImages();
     $('#endedTitle').textContent = ended[0];
@@ -224,6 +326,7 @@ function render() {
   const playing = st.phase === PHASES.PLAY || st.phase === PHASES.DONE;
   document.body.classList.toggle('playing', playing); // 넓은 화면에서 작품 칸을 크게(#25)
   if (!playing) closeZoom();
+  else closeCamera();
   show($('#uploadCard'), !playing);
   show($('#playCard'), playing);
   if (playing) { renderPlay(st.play); return; }
@@ -261,9 +364,13 @@ function render() {
   pick.classList.toggle('disabled', !canPick);
   $('#inFile').disabled = !canPick;
   show(pick, st.phase !== PHASES.CLOSED);
+  $('#camBtn').disabled = !canPick;
+  show($('#camBtn'), st.phase !== PHASES.CLOSED);
+  if (!canPick) closeCamera(); // 마감·연결 끊김이면 카메라도 닫음
   $('#pickLabel').textContent = compressing ? '⏳ 사진 줄이는 중…'
     : st.upload === 'sending' ? '⏳ 보내는 중…'
-    : st.submitted ? '📷 다른 사진으로 바꾸기' : '📷 작품 사진 고르기';
+    : st.submitted ? '🖼 다른 사진으로 바꾸기' : '🖼 사진첩에서 고르기';
+  $('#camBtn').textContent = st.submitted ? '📸 다시 찍기' : '📸 바로 찍기';
 
   // 결과 안내
   const m = $('#uploadMsg');
