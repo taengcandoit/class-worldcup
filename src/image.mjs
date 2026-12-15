@@ -102,10 +102,13 @@ export async function compressImage(file) {
   return { ...best, originalSize: file.size };
 }
 
-// ───────────── 학생 화면용 작은 사진(#8) ─────────────
+// ───────────── 학생 화면용 사진(#8, #25) ─────────────
 // 교사 컴퓨터에서 만들어 학생마다 작품당 한 번만 보냄 → 와이파이 부담을 줄임
-export const THUMB_SIDE = 360;
-export const THUMB_TARGET_BYTES = 40 * 1024;
+// 학생이 🔍로 크게 볼 때 글씨가 보이도록 긴 변 720px(#25, 전에는 360px)
+export const THUMB_SIDE = 720;
+export const THUMB_TARGET_BYTES = 140 * 1024;
+/** [긴 변, 화질] — 목표 크기보다 크면 다음 단계로 낮춤 */
+export const THUMB_STEPS = Object.freeze([[THUMB_SIDE, 0.8], [THUMB_SIDE, 0.7], [600, 0.66], [480, 0.6]]);
 
 /**
  * 받은 작품 사진으로 작은 사진 만들기 → { mime, data(ArrayBuffer) } | null
@@ -117,7 +120,7 @@ export async function makeThumbnail(blob) {
     const srcW = source.width || source.naturalWidth;
     const srcH = source.height || source.naturalHeight;
     let best = null;
-    for (const [maxSide, quality] of [[THUMB_SIDE, 0.62], [THUMB_SIDE, 0.5], [280, 0.45], [220, 0.4]]) {
+    for (const [maxSide, quality] of THUMB_STEPS) {
       const { width, height } = fitSize(srcW, srcH, maxSide);
       const canvas = document.createElement('canvas');
       canvas.width = width;

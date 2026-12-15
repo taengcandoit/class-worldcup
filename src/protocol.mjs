@@ -29,7 +29,7 @@ export const H2C = Object.freeze({
 });
 
 /** 학생 화면용 작은 사진 크기 제한 */
-export const THUMB_MAX_BYTES = 150 * 1024;
+export const THUMB_MAX_BYTES = 300 * 1024; // 학생 화면용 사진(긴 변 720px, 보통 40~140KB) 상한(#25)
 export const THUMB_KEY_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** 진행 단계 */
