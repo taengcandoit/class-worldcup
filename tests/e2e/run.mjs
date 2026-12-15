@@ -25,7 +25,11 @@ const fakePeer = readFileSync(join(here, 'fake-peerjs.js'), 'utf8');
 
 const server = await startServer(root, PORT); // vercel.json의 rewrites(짧은 주소)까지 적용
 
-const browser = await playwright.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+// 가짜 카메라(바로 찍기 #27): 카메라 허락 창 없이 크롬이 만든 테스트 영상을 씀
+const browser = await playwright.chromium.launch({
+  executablePath: '/usr/bin/google-chrome',
+  args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+});
 const pages = [];          // 모든 페이지(메시지 전달 대상)
 const errors = [];         // 페이지 오류 모음
 const queues = new Map();  // 페이지별 전달 순서 보장
@@ -699,6 +703,75 @@ try {
   assert.equal(await checked(t2, 'voteSeconds', '60'), 'true');
   assert.match(await text(t2, '#settingsHint'), /60초/);
   ok('시작 전에 고른 설정(익명·학생 투표·60초)이 방을 만든 뒤에도 그대로, 고르는 동안 방은 안 만들어짐');
+
+  // ── 바로 찍기 / 사진첩에서 고르기(#27) ──
+  const code3 = await text(t2, '#code');
+  const cam = await open(await newDevice('카메라 학생'), `/${code3}`, '카메라학생');
+  await cam.fill('#inName', '사진');
+  await cam.click('#joinBtn');
+  await until(async () => (await text(cam, '#phaseInfo')).includes('작품 사진을 올려 주세요'), '카메라 학생 참여');
+  assert.equal(await text(cam, '#camBtn'), '📸 바로 찍기');
+  assert.equal(await text(cam, '#pickLabel'), '🖼 사진첩에서 고르기');
+  assert.equal(await cam.locator('#inFile').getAttribute('capture'), null, '사진첩 버튼은 지금처럼 파일 고르기');
+  await cam.screenshot({ path: join(shots, '23-student-two-buttons.png'), fullPage: true });
+  const camTracks = () => cam.evaluate(() => (window.__camTracks = document.getElementById('camVideo').srcObject?.getTracks() ?? []).length);
+  const camEnded = () => cam.evaluate(() => window.__camTracks.every(t => t.readyState === 'ended'));
+  const videoReady = () => cam.locator('#camVideo').evaluate(v => v.videoWidth > 0);
+  await cam.click('#camBtn');
+  await until(() => cam.locator('#camView').isVisible(), '카메라 화면');
+  await until(videoReady, '카메라 영상');
+  assert.equal(await cam.locator('#camView').getAttribute('data-facing'), 'environment', '처음엔 뒤쪽 카메라를 원함');
+  assert.ok(await camTracks() > 0);
+  await cam.keyboard.press('Escape');
+  assert.equal(await cam.locator('#camView').isVisible(), false, 'Esc로 닫힘');
+  assert.equal(await camEnded(), true, '닫으면 카메라도 꺼짐');
+  await cam.click('#camBtn');
+  await until(videoReady, '다시 켠 카메라 영상');
+  await cam.click('#camSwitch');
+  await until(async () => (await cam.locator('#camView').getAttribute('data-facing')) === 'user' && await videoReady(), '카메라 바꾸기 → 앞쪽');
+  await cam.screenshot({ path: join(shots, '24-student-camera.png') });
+  await cam.click('#camShot');
+  await until(() => cam.locator('#camShotImg').isVisible(), '찍은 사진 미리보기');
+  assert.equal(await cam.locator('#camUse').isVisible(), true);
+  assert.equal(await cam.locator('#camShot').isVisible(), false, '찍은 뒤에는 다시 찍기/보내기만');
+  await cam.click('#camRetake');
+  assert.equal(await cam.locator('#camVideo').isVisible(), true, '다시 찍기 → 카메라 화면으로');
+  await cam.click('#camShot');
+  await until(() => cam.locator('#camUse').isVisible(), '다시 찍음');
+  const shot = await cam.locator('#camShotImg').evaluate(img => [img.naturalWidth, img.naturalHeight]);
+  assert.ok(shot[0] > 0 && shot[1] > 0);
+  await camTracks();
+  await cam.click('#camUse');
+  assert.equal(await cam.locator('#camView').isVisible(), false);
+  assert.equal(await camEnded(), true, '보낸 뒤 카메라 꺼짐');
+  await until(async () => (await text(cam, '#uploadMsg')).includes('도착했어요'), '찍은 사진 도착', 20000);
+  await until(async () => (await text(t2, '#statSubmitted')) === '1', '선생님 화면에 찍은 사진');
+  const camTile = t2.locator('.tile img').first();
+  await until(async () => (await camTile.evaluate(img => img.naturalWidth)) > 0, '선생님 화면 사진 로드');
+  const scale = Math.min(1, 1280 / Math.max(...shot));
+  assert.deepEqual(await camTile.evaluate(img => [img.naturalWidth, img.naturalHeight]), shot.map(n => Math.round(n * scale)),
+    '찍은 사진도 사진첩 사진처럼 긴 변 1280px로 줄여서 보냄(비율 그대로)');
+  assert.equal(await text(cam, '#camBtn'), '📸 다시 찍기');
+  assert.equal(await text(cam, '#pickLabel'), '🖼 다른 사진으로 바꾸기');
+  ok(`바로 찍기: 카메라(뒤→앞 바꾸기) → 찍기 → 다시 찍기 → 보내기(${shot.join('×')} → 긴 변 1280px) → 선생님 화면에 도착, 닫거나 보내면 카메라 꺼짐`);
+
+  // 카메라를 허락하지 않은 기기 → 안내 + 사진첩에서 고르기는 그대로
+  const denyCtx = await newDevice('카메라 거절');
+  await denyCtx.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+  });
+  const deny = await open(denyCtx, `/${code3}`, '카메라거절');
+  await deny.fill('#inName', '거절');
+  await deny.click('#joinBtn');
+  await until(async () => (await text(deny, '#phaseInfo')).includes('작품 사진을 올려 주세요'), '거절 학생 참여');
+  await deny.click('#camBtn');
+  await until(async () => (await text(deny, '#uploadMsg')).includes('허락되지 않았어요'), '카메라 거절 안내');
+  assert.equal(await deny.locator('#camView').isVisible(), false);
+  assert.match(await text(deny, '#uploadMsg'), /사진첩/);
+  await deny.screenshot({ path: join(shots, '25-student-camera-denied.png'), fullPage: true });
+  await deny.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await until(async () => (await text(t2, '#statSubmitted')) === '2', '사진첩으로는 그대로 제출');
+  ok('카메라를 허락하지 않으면 "허락되지 않았어요…사진첩에서 골라 주세요" 안내, 사진첩에서 고르기는 그대로 됨');
 
   // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
   const s6ctx = await browser.newContext();
