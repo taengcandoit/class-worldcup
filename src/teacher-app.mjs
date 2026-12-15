@@ -29,6 +29,9 @@ let lastVote = null;      // { key, state } — 투표 마감 순간 소리용
 let lastTick = null;      // 마지막 3초 똑딱 소리를 낸 초
 let byeFor = null;        // 소리를 낸 부전승 안내
 let savingResult = false; // 결과 이미지 만드는 중
+const WHO_MS = 5000;      // 투표 안 한 학생 이름을 보여 주는 시간(#26)
+let whoUntil = 0;         // 이 시각까지 이름을 보여 줌
+let whoFor = null;        // 이름을 보여 주는 투표(투표가 바뀌면 숨김)
 
 // ── 효과음 켜기/끄기 ──
 function renderSound() {
@@ -245,6 +248,17 @@ for (const el of [$('#sideA'), $('#sideB')]) {
   });
 }
 $('#vCloseBtn').addEventListener('click', () => session?.closeVoteNow());
+// 투표 안 한 학생(#26): TV에 오래 띄우지 않도록 누를 때만 5초 동안
+$('#vWhoBtn').addEventListener('click', () => {
+  const vote = session?.view?.vote;
+  if (!vote) return;
+  whoFor = vote.key;
+  whoUntil = Date.now() + WHO_MS;
+  render();
+  clearTimeout(whoTimer);
+  whoTimer = setTimeout(render, WHO_MS + 50);
+});
+let whoTimer = null;
 $('#vRevoteBtn').addEventListener('click', () => { if (!animating) session?.revote(); });
 $('#vNextBtn').addEventListener('click', () => { if (!animating) session?.next(); });
 
@@ -611,6 +625,7 @@ function renderVote(v, sides) {
   $('#vTeacher').textContent = vote.interrupted ? `👥 다시 연결된 학생 ${back} / ${session.students.length}명`
     : !vote.teacherVotes ? ''
     : vote.teacherVoted ? '✅ 선생님도 투표했어요' : '👩‍🏫 학생 수가 짝수라 선생님도 한 표!';
+  renderPending(vote, open);
   show($('#vCloseBtn'), open);
   show($('#vRevoteBtn'), !open);
   show($('#vNextBtn'), !open && r.winner !== null);
@@ -635,6 +650,19 @@ function renderVote(v, sides) {
         : '동점이에요! 선생님이 더 마음에 드는 작품을 눌러 주세요.';
   }
   updateVoteTimer();
+}
+
+/** 투표 안 한 학생 수(항상)와 이름([누구?]를 누른 뒤 5초만) — #26 */
+function renderPending(vote, open) {
+  const pending = open && !vote.interrupted ? session.pendingVoters : [];
+  $('#vLeft').textContent = pending.length ? `학생 ${pending.length}명 남음` : '';
+  show($('#vWhoBtn'), pending.length > 0);
+  const showing = pending.length > 0 && whoFor === vote.key && Date.now() < whoUntil;
+  const box = $('#vWho');
+  show(box, showing);
+  if (!showing) { box.replaceChildren(); return; }
+  box.replaceChildren(h('b', {}, '🙋 아직 안 한 학생'),
+    ...pending.map(p => h('span', { class: `chip ${p.online ? '' : 'off'}` }, p.online ? p.name : `${p.name} (연결 끊김)`)));
 }
 
 function render() {
