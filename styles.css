@@ -177,6 +177,23 @@ input.code-input { letter-spacing: 10px; text-align: center; font-weight: 800; f
 button.pv { font: inherit; color: var(--ink); border: 0; cursor: pointer; gap: 2px; padding: 8px; font-weight: 400; display: flex; }
 button.pv.noclick { cursor: default; }
 .pv-img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #e6e3dc; border-radius: 8px; margin-bottom: 4px; }
+
+/* 학생: 작품 크게 보기(#25) */
+.pv-wrap { position: relative; min-width: 0; }
+.pv-wrap > .pv { width: 100%; height: 100%; }
+.zoom-btn { position: absolute; top: 6px; right: 6px; padding: 6px 10px; font-size: 18px; border-radius: 10px;
+  background: rgba(255, 255, 255, .92); color: #222; box-shadow: 0 1px 4px rgba(0,0,0,.25); z-index: 1; }
+.zoom-view { position: fixed; inset: 0; z-index: 70; background: #111; display: flex; flex-direction: column; }
+.zoom-view img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.zoom-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #fff; }
+.zoom-bar b { flex: 1; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-bar .big { width: auto; padding: 12px 22px; font-size: 18px; }
+/* 넓은 화면(크롬북 등)에서 진행 중이면 작품 칸을 크게 */
+@media (min-width: 760px) {
+  body.playing .wrap.narrow { max-width: 1040px; }
+  body.playing .pv-img { aspect-ratio: auto; height: min(52vh, 460px); }
+  body.playing .play-thumb { max-height: 56vh; }
+}
 .pv-votes { font-weight: 900; color: var(--main); }
 .pv-votes:empty { display: none; }
 .pv.chosen { background: #eef0ff; box-shadow: 0 0 0 4px var(--main) inset; }
