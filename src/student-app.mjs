@@ -81,14 +81,43 @@ function releaseImages() {
   for (const url of thumbUrls.values()) URL.revokeObjectURL(url);
   thumbUrls.clear();
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-  for (const id of ['#preview', '#thumbA', '#thumbB', '#playThumb']) $(id)?.removeAttribute('src');
+  closeZoom();
+  for (const id of ['#preview', '#thumbA', '#thumbB', '#playThumb', '#zoomImg']) $(id)?.removeAttribute('src');
 }
+const ZOOM_BTN = { thumbA: '#zoomA', thumbB: '#zoomB', playThumb: '#zoomPlay' };
 function setThumb(img, entry) {
   const url = thumbUrl(entry?.thumb);
-  if (url && img.getAttribute('src') !== url) img.src = url;
+  if (url && img.getAttribute('src') !== url) {
+    if (zoomFrom === img.id) closeZoom(); // 크게 보던 작품이 바뀌면 닫음
+    img.src = url;
+  }
   img.alt = entry ? `${entry.label} 작품` : '';
+  img.dataset.label = entry?.label ?? '';
   show(img, Boolean(url));
+  show($(ZOOM_BTN[img.id]), Boolean(url));
 }
+
+// ── 작품 크게 보기(#25): 🔍 → 화면 가득, 닫으면 바로 투표할 수 있음 ──
+let zoomFrom = null; // 크게 보고 있는 사진 칸(thumbA·thumbB·playThumb)
+function openZoom(imgId) {
+  const img = document.getElementById(imgId);
+  const src = img?.getAttribute('src');
+  if (!src) return;
+  zoomFrom = imgId;
+  $('#zoomImg').src = src;
+  $('#zoomImg').alt = img.alt;
+  $('#zoomLabel').textContent = img.dataset.label || '';
+  show($('#zoomView'), true);
+  $('#zoomClose').focus();
+}
+function closeZoom() {
+  if (zoomFrom === null) return;
+  zoomFrom = null;
+  show($('#zoomView'), false);
+}
+for (const btn of document.querySelectorAll('.zoom-btn')) btn.addEventListener('click', () => openZoom(btn.dataset.zoom));
+$('#zoomClose').addEventListener('click', closeZoom);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeZoom(); });
 
 $('#retryBtn').addEventListener('click', () => {
   localError = null;
@@ -172,6 +201,8 @@ function render() {
   show($('#main'), !ended);
   show($('#ended'), Boolean(ended));
   if (ended) {
+    closeZoom();
+    document.body.classList.remove('playing');
     if (st.connection === 'closed') releaseImages();
     $('#endedTitle').textContent = ended[0];
     $('#endedText').textContent = ended[1];
@@ -191,6 +222,8 @@ function render() {
 
   // 토너먼트 진행 중이면 진행 카드만
   const playing = st.phase === PHASES.PLAY || st.phase === PHASES.DONE;
+  document.body.classList.toggle('playing', playing); // 넓은 화면에서 작품 칸을 크게(#25)
+  if (!playing) closeZoom();
   show($('#uploadCard'), !playing);
   show($('#playCard'), playing);
   if (playing) { renderPlay(st.play); return; }
@@ -262,6 +295,7 @@ function renderPlay(p) {
   show($('#playVs'), false);
   show($('#playVote'), false);
   show($('#playThumb'), false);
+  show($('#zoomPlay'), false);
   show($('#playLook'), true);
   if (!p) {
     round.textContent = '';

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Submissions } from '../src/submissions.mjs';
-import { fitSize, isHeic, looksLikeImage } from '../src/image.mjs';
+import { fitSize, isHeic, looksLikeImage, THUMB_SIDE, THUMB_STEPS, THUMB_TARGET_BYTES } from '../src/image.mjs';
+import { THUMB_MAX_BYTES } from '../src/protocol.mjs';
 
 const photo = n => ({ mime: 'image/webp', data: new ArrayBuffer(n) });
 const kid = (id, name = id) => ({ clientId: id, name });
@@ -42,6 +43,21 @@ test('사진 크기 맞추기: 긴 변 1280, 비율 유지, 작은 사진은 그
   assert.deepEqual(fitSize(10000, 10), { width: 1280, height: 1 });   // 아주 가는 사진도 0이 되지 않음
   assert.throws(() => fitSize(0, 100));
   assert.throws(() => fitSize(NaN, 100));
+});
+
+test('학생 화면용 사진(#25): 긴 변 720px부터, 글씨가 보이게 화질 0.7 이상으로 시작', () => {
+  assert.equal(THUMB_SIDE, 720);
+  assert.deepEqual(THUMB_STEPS[0], [720, 0.8]);
+  assert.ok(THUMB_STEPS.every(([side, q]) => side >= 480 && q >= 0.6), '줄여도 긴 변 480px·화질 0.6 아래로는 안 내려감');
+  for (let i = 1; i < THUMB_STEPS.length; i++) {
+    const [ps, pq] = THUMB_STEPS[i - 1];
+    const [cs, cq] = THUMB_STEPS[i];
+    assert.ok(cs <= ps && cq <= pq && (cs < ps || cq < pq), '단계마다 크기나 화질이 낮아짐');
+  }
+  // 세로로 긴 작품(A4 학습지)도 긴 변 720px
+  assert.deepEqual(fitSize(3024, 4032, THUMB_SIDE), { width: 540, height: 720 });
+  // 받는 쪽 상한은 목표 크기보다 넉넉하게(목표를 조금 넘는 사진도 버리지 않음)
+  assert.ok(THUMB_MAX_BYTES >= THUMB_TARGET_BYTES * 2);
 });
 
 test('아이폰 HEIC와 이미지 파일 구분', () => {

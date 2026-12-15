@@ -37,13 +37,19 @@
       <div class="sub" id="playRound"></div>
       <div class="status-big" id="playTitle"></div>
       <div class="play-vs hidden" id="playVs">
-        <button type="button" class="pv pv-a" id="voteA" data-choice="a">
-          <img class="pv-img hidden" id="thumbA" alt=""><span class="sub">왼쪽</span><b id="playA"></b><span class="pv-votes" id="votesA"></span>
-        </button>
+        <div class="pv-wrap">
+          <button type="button" class="pv pv-a" id="voteA" data-choice="a">
+            <img class="pv-img hidden" id="thumbA" alt=""><span class="sub">왼쪽</span><b id="playA"></b><span class="pv-votes" id="votesA"></span>
+          </button>
+          <button type="button" class="zoom-btn hidden" id="zoomA" data-zoom="thumbA" aria-label="왼쪽 작품 크게 보기">🔍</button>
+        </div>
         <div class="vs">VS</div>
-        <button type="button" class="pv pv-b" id="voteB" data-choice="b">
-          <img class="pv-img hidden" id="thumbB" alt=""><span class="sub">오른쪽</span><b id="playB"></b><span class="pv-votes" id="votesB"></span>
-        </button>
+        <div class="pv-wrap">
+          <button type="button" class="pv pv-b" id="voteB" data-choice="b">
+            <img class="pv-img hidden" id="thumbB" alt=""><span class="sub">오른쪽</span><b id="playB"></b><span class="pv-votes" id="votesB"></span>
+          </button>
+          <button type="button" class="zoom-btn hidden" id="zoomB" data-zoom="thumbB" aria-label="오른쪽 작품 크게 보기">🔍</button>
+        </div>
       </div>
       <div class="vote-box hidden" id="playVote">
         <div class="vote-bar"><div class="vote-fill" id="pvFill"></div></div>
@@ -54,7 +60,10 @@
         </div>
         <div class="msg info" id="pvMsg" role="status"></div>
       </div>
-      <img class="play-thumb hidden" id="playThumb" alt="">
+      <div class="pv-wrap">
+        <img class="play-thumb hidden" id="playThumb" alt="">
+        <button type="button" class="zoom-btn hidden" id="zoomPlay" data-zoom="playThumb" aria-label="작품 크게 보기">🔍</button>
+      </div>
       <div class="msg info" id="playMine"></div>
       <p class="sub" id="playLook" style="margin:10px 0 0">👀 선생님 화면을 봐 주세요!</p>
     </div>
@@ -81,6 +90,15 @@
   </div>
 
   <div class="footer">by.아기강최</div>
+</div>
+
+<!-- 작품 크게 보기(#25): 🔍를 누르면 화면 가득 -->
+<div class="zoom-view hidden" id="zoomView" role="dialog" aria-modal="true" aria-label="작품 크게 보기">
+  <img id="zoomImg" alt="">
+  <div class="zoom-bar">
+    <b id="zoomLabel"></b>
+    <button type="button" class="big" id="zoomClose">✕ 닫기</button>
+  </div>
 </div>
 <script type="module" src="src/student-app.mjs"></script>
 </body>
