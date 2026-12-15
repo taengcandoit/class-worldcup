@@ -360,9 +360,35 @@ try {
   assert.equal(inMatch.length, 2, '경기에 나온 두 학생에게 "지금 내 작품의 경기"');
   for (const k of kids3) {
     await until(async () => (await k.locator('#thumbA').evaluate(img => img.naturalWidth)) > 0, '학생 화면 작은 사진');
-    assert.ok((await k.locator('#thumbB').evaluate(img => Math.max(img.naturalWidth, img.naturalHeight))) <= 360, '작은 사진은 긴 변 360px 이하');
+    for (const id of ['#thumbA', '#thumbB']) {
+      await until(async () => (await k.locator(id).evaluate(img => img.naturalWidth)) > 0, '학생 화면 사진');
+      assert.equal(await k.locator(id).evaluate(img => Math.max(img.naturalWidth, img.naturalHeight)), 720, '학생 화면 사진은 긴 변 720px(#25)');
+    }
     assert.ok(await k.locator('#voteA.noclick').count(), '선생님 클릭 방식이면 학생은 누를 수 없음');
   }
+  // ── 학생 화면 작품 크게 보기(#25) ──
+  const zk = s3;
+  assert.equal(await zk.locator('#zoomA').isVisible(), true, '사진마다 🔍 버튼');
+  assert.equal(await zk.locator('#zoomB').isVisible(), true);
+  const narrowH = await zk.locator('#thumbA').evaluate(img => img.getBoundingClientRect().height);
+  await zk.setViewportSize({ width: 1366, height: 768 }); // 크롬북 화면
+  const wideH = await zk.locator('#thumbA').evaluate(img => img.getBoundingClientRect().height);
+  assert.ok(wideH >= 340, `크롬북 화면에서는 작품 칸이 커짐(${Math.round(narrowH)}px → ${Math.round(wideH)}px)`);
+  await zk.screenshot({ path: join(shots, '20-student-wide.png') });
+  await zk.click('#zoomB');
+  assert.equal(await zk.locator('#zoomView').isVisible(), true);
+  assert.equal(await zk.locator('#zoomImg').getAttribute('src'), await zk.locator('#thumbB').getAttribute('src'));
+  assert.equal(await text(zk, '#zoomLabel'), await text(zk, '#playB'));
+  const zoomBox = await zk.locator('#zoomImg').evaluate(img => img.getBoundingClientRect().height);
+  assert.ok(zoomBox >= 600, `크게 보기는 화면 가득(${Math.round(zoomBox)}px)`);
+  await zk.screenshot({ path: join(shots, '21-student-zoom.png') });
+  await zk.keyboard.press('Escape');
+  assert.equal(await zk.locator('#zoomView').isVisible(), false, 'Esc로 닫힘');
+  await zk.click('#zoomA');
+  await zk.click('#zoomClose');
+  assert.equal(await zk.locator('#zoomView').isVisible(), false, '닫기 버튼으로 닫힘');
+  await zk.setViewportSize({ width: 420, height: 860 });
+  ok(`학생 화면 사진 긴 변 720px, 🔍로 화면 가득 크게 보기(${Math.round(zoomBox)}px)·Esc/닫기, 크롬북 화면에선 작품 칸 ${Math.round(narrowH)}→${Math.round(wideH)}px`);
   await teacher.click('#sideA');
   await until(async () => (await teacher.locator('#sideA.win').count()) === 1, '고른 쪽 강조');
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
@@ -454,6 +480,9 @@ try {
   ok('학생 투표 시작(10초) → 선생님 화면에 남은 시간·투표 수, 학생 화면에 작은 사진과 투표 버튼');
 
   const [v1, v2, v3] = kids3;
+  await v1.click('#zoomA');
+  assert.equal(await v1.locator('#zoomView').isVisible(), true);
+  await v1.click('#zoomClose');
   await v1.click('#voteA');
   await v2.click('#voteB');
   await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 2 / 3', '2명 투표');
@@ -480,8 +509,12 @@ try {
   await teacher.screenshot({ path: join(shots, '14-teacher-vote-result.png') });
   ok('모두 투표하면 시간 전에 바로 마감 → 선생님·학생 화면에 결과(0표 : 3표) 공개');
 
+  await v3.click('#zoomA'); // 크게 보는 중에 다음 경기로 바뀌면 닫혀야 함(옛 작품을 계속 보지 않게)
+  assert.equal(await v3.locator('#zoomView').isVisible(), true);
   await teacher.click('#vNextBtn');
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
+  await until(async () => !(await v3.locator('#zoomView').isVisible()), '경기가 바뀌면 크게 보기 닫힘');
+  ok('투표 중 🔍로 크게 보고 닫은 뒤 바로 투표, 크게 보는 중에 다음 경기로 바뀌면 저절로 닫힘');
   await until(async () => (await text(teacher, '#vCount')) === '🗳 투표 0 / 3', '결승 투표 시작');
   for (const k of kids3) await until(async () => (await text(k, '#pvMsg')).includes('눌러 투표하세요'), '결승 투표 안내');
 
