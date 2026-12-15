@@ -90,7 +90,22 @@ try {
   // ── 교사 ──
   const tctx = await newDevice('교사', { width: 1280, height: 900 });
   const teacher = await open(tctx, '/', '교사');
+  // 수업 시작 전(#29): 들어가자마자 방을 만들지 않음
+  await until(() => teacher.locator('#startCard').isVisible(), '수업 시작하기 화면');
+  await wait(800); // 혹시 저절로 방을 만들면 이 사이에 만들어짐
+  assert.equal(await teacher.evaluate(() => window.__allFakePeers.length), 0, '누르기 전에는 연결 서버에 접속하지 않음');
+  assert.equal(await text(teacher, '#code'), '····');
+  assert.equal(await teacher.locator('#codeCard').isVisible(), false, '참여 코드·QR 칸은 누른 뒤에');
+  assert.equal(await teacher.locator('#qrBox svg').count(), 0);
+  assert.equal(await teacher.locator('#settingsCard').isVisible(), true, '진행 설정은 미리 고를 수 있음');
+  assert.equal(await teacher.locator('#collectView').isVisible(), false);
+  assert.equal(await teacher.isDisabled('#endBtn'), true);
+  await teacher.screenshot({ path: join(shots, '0-teacher-start.png'), fullPage: true });
+  ok('첫 화면: [수업 시작하기]와 진행 설정만, 방(참여 코드)은 아직 없음');
+  await teacher.click('#startBtn');
   await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '참여 코드 표시');
+  assert.equal(await teacher.locator('#startCard').isVisible(), false);
+  assert.equal(await teacher.evaluate(() => window.__allFakePeers.length), 1);
   const code = await text(teacher, '#code');
   assert.equal(await teacher.isDisabled('#makeBtn'), true);
   ok(`교사 방 만들기 → 코드 ${code}, 작품이 없으면 "토너먼트 만들기" 비활성`);
@@ -552,9 +567,12 @@ try {
   await s2.screenshot({ path: join(shots, '4-student-ended.png'), fullPage: true });
   await wait(300);
   await teacher.reload();
-  await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '새 방');
+  await until(() => teacher.locator('#startCard').isVisible(), '닫은 뒤 새로고침 → 수업 시작하기 화면');
   assert.equal(await teacher.locator('#resumeCard').isVisible(), false, '닫은 방은 이어서 하기 안내가 없음');
-  ok('방을 닫은 뒤 새로고침하면 기록이 지워져 바로 새 방');
+  assert.equal(await text(teacher, '#code'), '····');
+  await teacher.click('#startBtn');
+  await until(async () => /^\d{4}$/.test(await text(teacher, '#code')), '새 방');
+  ok('방을 닫은 뒤 새로고침하면 기록이 지워져 [수업 시작하기] → 누르면 새 방');
 
   // ── 연결 서버 장애 ──
   const s4ctx = await newDevice('학생4');
@@ -578,12 +596,14 @@ try {
   // 옛 선생님 주소(teacher.html) → 첫 화면
   const oldT = await open(await newDevice('옛 선생님 주소', { width: 1024, height: 800 }), '/teacher.html', '옛선생님주소');
   await oldT.waitForURL(`${BASE}/`);
-  await until(async () => /^\d{4}$/.test(await text(oldT, '#code')), '옛 주소로도 방 열림');
+  await until(() => oldT.locator('#startCard').isVisible(), '옛 주소로도 첫 화면');
   await oldT.close();
   ok('옛 선생님 주소(teacher.html)로 들어와도 첫 화면(선생님 화면)으로');
 
   // ── "하던 월드컵이 있어요"에서 바로 방 닫기(#23) ──
   const t2 = await open(await newDevice('선생님2', { width: 1024, height: 800 }), '/', '선생님2');
+  await until(() => t2.locator('#startCard').isVisible(), '선생님2 시작 화면');
+  await t2.click('#startBtn');
   await until(async () => /^\d{4}$/.test(await text(t2, '#code')), '선생님2 방');
   const code2 = await text(t2, '#code');
   const s7 = await open(await newDevice('학생7'), `/${code2}`, '학생7');
@@ -603,10 +623,26 @@ try {
   assert.equal(await t2.isDisabled('#endBtn'), true);
   assert.equal(await t2.locator('#qrBigBtn').evaluate(b => getComputedStyle(b).opacity), '0.6', '꺼진 회색 버튼은 흐리게');
   await t2.reload();
-  await until(async () => /^\d{4}$/.test(await text(t2, '#code')), '선생님2 새 방');
+  await until(() => t2.locator('#startCard').isVisible(), '선생님2 시작 화면(닫은 뒤)');
   assert.equal(await t2.locator('#resumeCard').isVisible(), false, '닫았으니 이어서 하기 안내 없음');
   t2.off('dialog', accept2);
-  ok('"하던 월드컵이 있어요"에서 바로 방 닫기 → 저장 기록 지움, 새로고침하면 새 방 / 꺼진 버튼은 흐리게');
+  ok('"하던 월드컵이 있어요"에서 바로 방 닫기 → 저장 기록 지움, 새로고침하면 [수업 시작하기] / 꺼진 버튼은 흐리게');
+
+  // ── 시작 전에 고른 설정이 방에 그대로(#29) ──
+  const checked = (pg, key, value) => pg.locator(`#settingsCard [data-set="${key}"][data-value="${value}"]`).getAttribute('aria-checked');
+  await t2.click('#settingsCard [data-set="anonymous"][data-value="true"]');
+  await t2.click('#settingsCard [data-set="mode"][data-value="vote"]');
+  await t2.click('#settingsCard [data-set="voteSeconds"][data-value="60"]');
+  assert.equal(await checked(t2, 'anonymous', 'true'), 'true');
+  assert.equal(await checked(t2, 'mode', 'vote'), 'true');
+  assert.equal(await t2.evaluate(() => window.__allFakePeers.length), 0, '설정을 바꿔도 방은 안 만들어짐');
+  await t2.click('#startBtn');
+  await until(async () => /^\d{4}$/.test(await text(t2, '#code')), '선생님2 새 방');
+  assert.equal(await checked(t2, 'anonymous', 'true'), 'true');
+  assert.equal(await checked(t2, 'mode', 'vote'), 'true');
+  assert.equal(await checked(t2, 'voteSeconds', '60'), 'true');
+  assert.match(await text(t2, '#settingsHint'), /60초/);
+  ok('시작 전에 고른 설정(익명·학생 투표·60초)이 방을 만든 뒤에도 그대로, 고르는 동안 방은 안 만들어짐');
 
   // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
   const s6ctx = await browser.newContext();
