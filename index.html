@@ -153,12 +153,15 @@
       <div class="row">
         <span class="vote-time" id="vTime"></span>
         <span class="badge" id="vCount"></span>
+        <span class="sub" id="vLeft"></span>
+        <button type="button" class="ghost who-btn hidden" id="vWhoBtn" title="아직 투표하지 않은 학생 이름을 5초 동안 보여 줘요">🙋 누구?</button>
         <span class="sub" id="vTeacher"></span>
         <div class="spacer"></div>
         <button type="button" class="ghost" id="vCloseBtn">⏹ 지금 마감</button>
         <button type="button" class="ghost" id="vRevoteBtn">🔁 다시 투표</button>
         <button type="button" id="vNextBtn">다음 경기 →</button>
       </div>
+      <div class="vote-who hidden" id="vWho" role="status"></div>
     </div>
 
     <div class="final-banner hidden" id="pFinal" aria-hidden="true">🔥 결승전 🔥</div>

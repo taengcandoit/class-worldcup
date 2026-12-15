@@ -475,7 +475,7 @@ try {
 
   // ── 학생 투표 ──
   await seg('mode', 'vote').click();
-  await seg('voteSeconds', '10').click();
+  await seg('voteSeconds', '30').click(); // 이름 5초 보기(#26)까지 확인할 만큼 넉넉히
   await seg('anonymous', 'false').click();
   await teacher.click('#makeBtn');
   await until(async () => await teacher.locator('#previewView').isVisible(), '투표용 대진표');
@@ -492,7 +492,30 @@ try {
   await teacher.click('#sideA');
   await wait(300);
   assert.equal(await text(teacher, '#vCount'), '🗳 투표 0 / 3', '홀수면 선생님이 눌러도 투표 안 됨');
-  ok('학생 투표 시작(10초) → 선생님 화면에 남은 시간·투표 수, 학생 화면에 작은 사진과 투표 버튼');
+  ok('학생 투표 시작(30초) → 선생님 화면에 남은 시간·투표 수, 학생 화면에 작은 사진과 투표 버튼');
+
+  // ── 투표 안 한 학생(#26): 평소엔 숫자만, [누구?]를 누르면 5초 동안 이름 ──
+  assert.equal(await text(teacher, '#vLeft'), '학생 3명 남음');
+  assert.equal(await teacher.locator('#vWhoBtn').isVisible(), true);
+  assert.equal(await teacher.locator('#vWho').isVisible(), false, '평소에는 이름을 숨김(TV에 띄워져 있으니)');
+  await teacher.click('#vWhoBtn');
+  assert.equal(await teacher.locator('#vWho').isVisible(), true);
+  assert.deepEqual((await teacher.locator('#vWho .chip').allInnerTexts()).sort(), ['<b>굵게</b>', '김민수', '김민수(2)'].sort());
+  assert.equal(await teacher.locator('#vWho b b').count(), 0, '이름은 글자 그대로(HTML로 바뀌지 않음)');
+  await teacher.screenshot({ path: join(shots, '22-teacher-who.png') });
+  const whoShownAt = Date.now();
+  await kids3[1].click('#voteA');
+  await until(async () => (await teacher.locator('#vWho .chip').count()) === 2, '투표하면 이름이 빠짐');
+  assert.equal(await text(teacher, '#vLeft'), '학생 2명 남음');
+  for (const k of kids3) {
+    const body = await k.locator('body').innerText();
+    assert.ok(!body.includes('아직 안 한 학생') && !body.includes('명 남음'), '학생 화면에는 안 한 학생 명단·수 없음');
+  }
+  await until(async () => !(await teacher.locator('#vWho').isVisible()), '5초 뒤 이름 숨김', 8000);
+  const shownMs = Date.now() - whoShownAt;
+  assert.ok(shownMs >= 4500, `이름은 약 5초 동안 보임(${shownMs}ms)`);
+  assert.equal(await text(teacher, '#vLeft'), '학생 2명 남음', '숫자는 계속 보임');
+  ok(`투표 안 한 학생: 평소엔 "학생 n명 남음"만, [🙋 누구?] → 이름 ${Math.round(shownMs / 1000)}초 동안(투표하면 빠짐), 학생 화면엔 없음`);
 
   const [v1, v2, v3] = kids3;
   await v1.click('#zoomA');

@@ -217,6 +217,11 @@ body.before-start #setupView > :not(#startCard):not(#settingsCard) { display: no
 .start-card .big { max-width: 360px; margin-top: 10px; }
 .resume-info { font-size: 18px; font-weight: 700; margin: 6px 0 0; }
 .vote-panel.paused { background: #fff4dc; }
+/* 투표 안 한 학생(#26): 누를 때만 잠깐 */
+.who-btn { padding: 6px 12px; font-size: 15px; }
+.vote-who { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: #fff4dc; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vote-who b { margin-right: 4px; }
+.vote-who .chip.off { color: #999; }
 
 /* 결과 저장·효과음·결승 연출(#10) */
 .save-row button { padding: 10px 14px; }

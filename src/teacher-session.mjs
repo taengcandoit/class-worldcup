@@ -362,6 +362,18 @@ export class TeacherSession extends Emitter {
     };
   }
 
+  /**
+   * 아직 투표하지 않은 학생(선생님 화면 전용, #26) → [{ name, online }]
+   * 학생에게는 보내지 않음. 투표가 열려 있을 때만, 학생이 들어온 순서대로
+   */
+  get pendingVoters() {
+    const v = this.#vote;
+    if (!this.#playing || !v || v.closed) return [];
+    const online = new Map(this.#host.students.map(s => [s.clientId, s.online]));
+    return [...v.voters].filter(id => !v.votes.has(id))
+      .map(id => ({ name: this.nameOf(id), online: online.get(id) === true }));
+  }
+
   /** 지금 화면이 투표할 경기면 투표를 엶(이미 열려 있으면 그대로) */
   #enterCurrent() {
     if (!this.#playing || !this.voteMode) return;

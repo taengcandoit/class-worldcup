@@ -393,3 +393,43 @@ test('투표 방식 끝까지: 여러 크기에서 우승 1개(동점은 왼쪽)
     for (const r of t.tournament.rounds) for (const m of r.matches) assert.ok(m.votes, '모든 경기에 득표 기록');
   }
 });
+
+// ───────────── 투표 안 한 학생(#26) ─────────────
+test('투표 안 한 학생(선생님 화면용): 투표하면 빠지고, 끊긴 학생은 표시, 마감 뒤엔 비어 있음', async () => {
+  const { t, kids } = await setup(4, { extra: 1 }); // 학생1~5
+  assert.deepEqual(t.pendingVoters, [], '투표 전(진행 시작 전)에는 없음');
+  await begin(t);
+  assert.deepEqual(t.pendingVoters.map(p => p.name), ['학생1', '학생2', '학생3', '학생4', '학생5']);
+  assert.ok(t.pendingVoters.every(p => p.online === true));
+  kids[1].vote('a');
+  kids[3].vote('b');
+  await clock.advance(5);
+  assert.deepEqual(t.pendingVoters.map(p => p.name), ['학생1', '학생3', '학생5']);
+  kids[4].leave();
+  await clock.advance(20);
+  assert.deepEqual(t.pendingVoters, [
+    { name: '학생1', online: true }, { name: '학생3', online: true }, { name: '학생5', online: false },
+  ], '끊긴 학생은 online: false');
+  assert.ok(t.pendingVoters.every(p => !('clientId' in p)), '기기 ID는 담지 않음');
+  kids[0].vote('a');
+  kids[2].vote('b');
+  await clock.advance(5);
+  assert.equal(t.view.vote.state, 'closed', '끊긴 학생은 기다리지 않고 마감');
+  assert.deepEqual(t.pendingVoters, [], '마감 뒤에는 비어 있음');
+});
+
+test('투표 안 한 학생 명단은 학생에게 보내지 않음(학생 화면 투표 정보는 정해진 항목만)', async () => {
+  const { t, kids } = await setup(3);
+  await begin(t);
+  kids[0].vote('a');
+  await clock.advance(5);
+  assert.equal(t.pendingVoters.length, 2);
+  for (const k of kids) {
+    const plays = k.received.filter(m => m.type === H2C.PLAY && m.view?.vote);
+    assert.ok(plays.length > 0);
+    for (const m of plays) {
+      assert.deepEqual(Object.keys(m.view.vote).sort(),
+        ['canVote', 'endsIn', 'interrupted', 'key', 'myChoice', 'result', 'seconds', 'state', 'total', 'voted']);
+    }
+  }
+});
