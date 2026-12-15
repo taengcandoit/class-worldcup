@@ -58,7 +58,7 @@ async function boot() {
   if (!st || ((st.students?.length ?? 0) === 0 && (st.submissions?.items?.length ?? 0) === 0)) {
     await recovery?.clear();
     recovery?.resume();
-    return start();
+    return showStartScreen();
   }
   resumeFrom = saved;
   $('#resumeInfo').textContent = describeSaved(saved);
@@ -67,6 +67,20 @@ async function boot() {
   $('#endBtn').disabled = false; // 고르기 전에도 방 닫기 가능(#23)
   $('#resumeBtn').focus();
 }
+
+/** 수업 시작 전 화면(#29): [수업 시작하기]를 누르기 전에는 방을 만들지 않음 */
+function showStartScreen() {
+  document.body.classList.add('before-start');
+  show($('#startCard'), true);
+  renderSettings();
+  $('#startBtn').focus();
+}
+$('#startBtn').addEventListener('click', () => {
+  if (session) return;
+  show($('#startCard'), false);
+  document.body.classList.remove('before-start');
+  start();
+});
 
 function describeSaved({ state, savedAt, photos }) {
   const min = Math.max(0, Math.round((Date.now() - savedAt) / 60000));
@@ -364,7 +378,7 @@ $('#endBtn').addEventListener('click', async () => {
 function showClosed() {
   $('#code').textContent = '····';
   clearJoinQr();
-  $('#joinUrl').textContent = '방을 닫았어요. 새로고침하면 새 방을 만들 수 있어요.';
+  $('#joinUrl').textContent = '방을 닫았어요. 새로고침하면 [수업 시작하기] 화면이 나와요.';
   for (const id of ['#closeBtn', '#endBtn', '#makeBtn']) $(id).disabled = true;
   show($('#reopenBtn'), false);
   show($('#previewView'), false);
@@ -380,10 +394,16 @@ $('#voteSecondsSeg').replaceChildren(...VOTE_SECONDS.map(sec =>
   h('button', { type: 'button', dataset: { set: 'voteSeconds', value: String(sec) } }, `${sec}초`)));
 $('#settingsCard').addEventListener('click', e => {
   const btn = e.target.closest('button[data-set]');
-  if (!btn || !session || btn.disabled) return;
+  if (!btn || btn.disabled) return;
   const key = btn.dataset.set;
   const raw = btn.dataset.value;
   const value = key === 'anonymous' ? raw === 'true' : key === 'voteSeconds' ? Number(raw) : raw;
+  if (!session) {
+    // 수업 시작 전(#29): 저장만 해 두고 방을 만들 때 그대로 씀
+    store.set(SETTINGS_KEY, JSON.stringify(cleanSettings({ ...loadSettings(), [key]: value })));
+    renderSettings();
+    return;
+  }
   const next = session.updateSettings({ [key]: value });
   store.set(SETTINGS_KEY, JSON.stringify(next));
 });
@@ -460,8 +480,8 @@ function thumbUrl(item) {
 }
 
 function renderSettings() {
-  const st = session.settings;
-  const locked = session.stage === STAGES.PLAYING || session.stage === STAGES.FINISHED;
+  const st = session?.settings ?? loadSettings(); // 시작 전에는 저장된 설정(#29)
+  const locked = session?.stage === STAGES.PLAYING || session?.stage === STAGES.FINISHED;
   for (const btn of document.querySelectorAll('#settingsCard button[data-set]')) {
     const cur = String(st[btn.dataset.set]);
     btn.setAttribute('role', 'radio');

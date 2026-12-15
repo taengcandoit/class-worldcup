@@ -35,6 +35,13 @@
     </div>
   </div>
 
+  <!-- 수업 시작 전(#29): 버튼을 눌러야 방(참여 코드)이 만들어짐 -->
+  <div class="card start-card hidden" id="startCard">
+    <h2>🏆 수업을 시작할까요?</h2>
+    <p class="sub">[수업 시작하기]를 누르면 참여 코드와 QR이 만들어지고, 그때부터 학생들이 들어올 수 있어요.<br>아래 진행 설정은 미리 골라 둘 수 있어요(시작한 뒤에도 바꿀 수 있어요).</p>
+    <button type="button" class="big" id="startBtn">▶ 수업 시작하기</button>
+  </div>
+
   <div class="card" id="codeCard">
     <div class="join-box">
       <div class="qr" id="qrBox" aria-label="학생 참여 QR"></div>
@@ -119,7 +126,7 @@
   <details class="card guide" id="guide">
     <summary>👩‍🏫 처음이라면: 사용법 3줄</summary>
     <ol>
-      <li>이 화면을 TV(칠판)에 띄우면 참여 코드와 <b>QR</b>이 나와요.</li>
+      <li><b>수업 시작하기</b>를 누르고 이 화면을 TV(칠판)에 띄우면 참여 코드와 <b>QR</b>이 나와요.</li>
       <li>학생들은 QR을 찍거나 주소창에 <b>주소/참여 코드</b>를 입력해 들어와, 이름을 넣고 작품 사진을 올려요.</li>
       <li>작품이 모이면 토너먼트를 만들어 진행하고, 끝나면 우승 사진·대진표를 저장해요.</li>
     </ol>
