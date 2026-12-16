@@ -9,6 +9,7 @@ import { startServer } from './server.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { homography, applyHomography, outputSize } from '../../src/scan.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -89,6 +90,25 @@ function readQR(png) {
 }
 let step = 0;
 const ok = msg => console.log(`✅ ${++step}. ${msg}`);
+/** 사진 고르기 → 네 모서리 맞추기 화면(#28) → 그대로 보내기(plain) / 펴서 보내기(flat) */
+async function upload(page, file, how = 'plain') {
+  await page.setInputFiles('#inFile', file);
+  await until(() => page.locator('#scanView').isVisible(), '네 모서리 맞추기 화면', 20000);
+  await page.click(how === 'flat' ? '#scanFlat' : '#scanPlain');
+  await until(async () => !(await page.locator('#scanView').isVisible()), '모서리 화면 닫힘');
+}
+/** 손가락(마우스)으로 끌기 */
+async function drag(page, sel, toX, toY) {
+  const b = await page.locator(sel).boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(toX, toY, { steps: 6 });
+  await page.mouse.up();
+}
+const handleAt = async (page, i) => {
+  const h = page.locator(`.scan-handle[data-i="${i}"]`);
+  return { x: Number(await h.getAttribute('data-x')), y: Number(await h.getAttribute('data-y')) };
+};
 
 try {
   // ── 교사 ──
@@ -170,7 +190,7 @@ try {
   ok('학생1 참여 → 교사 화면 접속 1명, "아직 안 낸 학생"에 표시');
 
   // 큰 사진 → 압축 후 전송
-  await s1.setInputFiles('#inFile', join(photos, 'big.jpg'));
+  await upload(s1, join(photos, 'big.jpg'));
   await until(async () => (await text(s1, '#uploadMsg')).includes('도착했어요'), '학생1 사진 도착', 20000);
   await until(async () => (await text(teacher, '#statSubmitted')) === '1', '교사 제출 1');
   const t1 = teacher.locator('.tile img').first();
@@ -196,18 +216,19 @@ try {
   await until(async () => (await text(s2, '#uploadMsg')).includes('사진(이미지) 파일만'), '이미지 아님 안내');
   await s2.setInputFiles('#inFile', join(photos, 'photo.heic'));
   await until(async () => (await text(s2, '#uploadMsg')).includes('HEIC'), 'HEIC 안내');
+  assert.equal(await s2.locator('#scanView').isVisible(), false, '열 수 없는 사진은 모서리 화면 없이 안내만');
   assert.equal(await text(teacher, '#statSubmitted'), '1');
   ok('사진이 아닌 파일·아이폰 HEIC → 안내 문구, 교사에게 보내지 않음');
 
   // 투명 그림
-  await s2.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await upload(s2, join(photos, 'drawing.png'));
   await until(async () => (await text(s2, '#uploadMsg')).includes('도착했어요'), '학생2 사진 도착', 20000);
   await until(async () => (await text(teacher, '#statSubmitted')) === '2', '교사 제출 2');
   ok('투명 배경 그림(PNG) 전송');
 
   // 학생1 다시 내기 → 교체
   const before = await t1.getAttribute('src');
-  await s1.setInputFiles('#inFile', join(photos, 'tall.jpg'));
+  await upload(s1, join(photos, 'tall.jpg'));
   await until(async () => (await teacher.locator('.tile img').first().getAttribute('src')) !== before, '교사 썸네일 교체', 20000);
   assert.equal(await text(teacher, '#statSubmitted'), '2');
   const nat2 = await teacher.locator('.tile img').first().evaluate(img => [img.naturalWidth, img.naturalHeight]);
@@ -231,7 +252,7 @@ try {
   assert.match(await text(s2, '#phaseInfo'), /작품 사진을 올려 주세요/);
   await teacher.keyboard.press('Escape');
   await until(async () => !(await teacher.locator('#lightbox').isVisible()), '크게 보기 닫힘');
-  await s2.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await upload(s2, join(photos, 'drawing.png'));
   await until(async () => (await text(teacher, '#statSubmitted')) === '2', '학생2 다시 제출');
   await until(async () => !(await text(s2, '#uploadMsg')).includes('지웠어요'), '삭제 안내 사라짐');
   ok('작품 크게 보기(←→·Esc) → 삭제하면 학생 화면에 "선생님이 작품을 지웠어요" → 다시 올리면 안내 사라짐');
@@ -304,7 +325,7 @@ try {
   ok('진행 설정(익명·학생 투표·30초) 선택 → 화면 안내 바뀜, 다음에도 쓰도록 저장');
 
   // ── 토너먼트 만들기 ──
-  await s3.setInputFiles('#inFile', join(photos, 'big.jpg'));
+  await upload(s3, join(photos, 'big.jpg'));
   await until(async () => (await text(teacher, '#statSubmitted')) === '3', '작품 3개');
   await teacher.click('#makeBtn');
   await until(async () => await teacher.locator('#previewView').isVisible(), '대진표 미리보기');
@@ -741,9 +762,12 @@ try {
   const shot = await cam.locator('#camShotImg').evaluate(img => [img.naturalWidth, img.naturalHeight]);
   assert.ok(shot[0] > 0 && shot[1] > 0);
   await camTracks();
+  assert.equal(await text(cam, '#camUse'), '✅ 이 사진 쓰기');
   await cam.click('#camUse');
   assert.equal(await cam.locator('#camView').isVisible(), false);
-  assert.equal(await camEnded(), true, '보낸 뒤 카메라 꺼짐');
+  assert.equal(await camEnded(), true, '사진을 고른 뒤 카메라 꺼짐');
+  await until(() => cam.locator('#scanView').isVisible(), '찍은 사진도 네 모서리 맞추기 화면으로(#28)');
+  await cam.click('#scanPlain');
   await until(async () => (await text(cam, '#uploadMsg')).includes('도착했어요'), '찍은 사진 도착', 20000);
   await until(async () => (await text(t2, '#statSubmitted')) === '1', '선생님 화면에 찍은 사진');
   const camTile = t2.locator('.tile img').first();
@@ -769,9 +793,138 @@ try {
   assert.equal(await deny.locator('#camView').isVisible(), false);
   assert.match(await text(deny, '#uploadMsg'), /사진첩/);
   await deny.screenshot({ path: join(shots, '25-student-camera-denied.png'), fullPage: true });
-  await deny.setInputFiles('#inFile', join(photos, 'drawing.png'));
+  await upload(deny, join(photos, 'drawing.png'));
   await until(async () => (await text(t2, '#statSubmitted')) === '2', '사진첩으로는 그대로 제출');
   ok('카메라를 허락하지 않으면 "허락되지 않았어요…사진첩에서 골라 주세요" 안내, 사진첩에서 고르기는 그대로 됨');
+
+  // ── 네 모서리 맞춰 펴기(#28) ──
+  // 책상(어두운 색) 위에 비스듬히 놓인 종이 사진을 브라우저에서 그려 만듦(왼쪽 위 빨간 점, 오른쪽 아래 파란 점)
+  const PAPER = [{ x: 330, y: 210 }, { x: 1290, y: 260 }, { x: 1380, y: 1010 }, { x: 250, y: 960 }];
+  const RED = { x: 470, y: 340 }, BLUE = { x: 1230, y: 880 };
+  const paperB64 = await t2.evaluate(({ PAPER, RED, BLUE }) => {
+    const c = document.createElement('canvas');
+    c.width = 1600; c.height = 1200;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 1600, 1200);
+    grad.addColorStop(0, '#5b4636'); grad.addColorStop(1, '#3d2f25');
+    g.fillStyle = grad; g.fillRect(0, 0, 1600, 1200);
+    g.beginPath(); PAPER.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+    g.fillStyle = '#f4f2ea'; g.fill();
+    g.strokeStyle = '#222'; g.lineWidth = 9;
+    for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(520, 420 + k * 85); g.lineTo(1120, 445 + k * 85); g.stroke(); }
+    g.fillStyle = '#e01010'; g.beginPath(); g.arc(RED.x, RED.y, 45, 0, 7); g.fill();
+    g.fillStyle = '#1030e0'; g.beginPath(); g.arc(BLUE.x, BLUE.y, 45, 0, 7); g.fill();
+    return c.toDataURL('image/jpeg', 0.92).split(',')[1];
+  }, { PAPER, RED, BLUE });
+  const paperFile = { name: 'paper.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(paperB64, 'base64') };
+  const sc = await open(await newDevice('스캔 학생'), `/${code3}`, '스캔학생');
+  await sc.fill('#inName', '스캔');
+  await sc.click('#joinBtn');
+  await until(async () => (await text(sc, '#phaseInfo')).includes('작품 사진을 올려 주세요'), '스캔 학생 참여');
+  await sc.setInputFiles('#inFile', paperFile);
+  await until(() => sc.locator('#scanView').isVisible(), '네 모서리 맞추기 화면');
+  assert.equal(await sc.locator('#scanView').getAttribute('data-found'), 'true');
+  assert.match(await text(sc, '#scanHint'), /종이 귀퉁이를 찾아/);
+  const auto = [];
+  for (let i = 0; i < 4; i++) {
+    const p = await handleAt(sc, i);
+    auto.push(p);
+    assert.ok(Math.hypot(p.x - PAPER[i].x, p.y - PAPER[i].y) < 32, `자동으로 찾은 귀퉁이 ${i}: (${p.x},${p.y}) ≈ (${PAPER[i].x},${PAPER[i].y})`);
+  }
+  assert.equal(await sc.isEnabled('#scanFlat'), true);
+  await sc.screenshot({ path: join(shots, '26-student-scan.png') });
+  ok(`사진을 고르면 네 모서리 화면: 종이 귀퉁이를 자동으로 찾아 점 4개(오차 ${Math.round(Math.max(...auto.map((p, i) => Math.hypot(p.x - PAPER[i].x, p.y - PAPER[i].y))))}px 이내)`);
+
+  // 끌기: 끄는 동안 확대 보기, 놓으면 사라짐 / 되돌려 놓기
+  const h0 = sc.locator('.scan-handle[data-i="0"]');
+  const hb = await h0.boundingBox();
+  const cx = hb.x + hb.width / 2, cy = hb.y + hb.height / 2;
+  await sc.mouse.move(cx, cy);
+  await sc.mouse.down();
+  await sc.mouse.move(cx + 50, cy + 40, { steps: 6 });
+  assert.equal(await sc.locator('#scanLoupe').isVisible(), true, '끄는 동안 귀퉁이 확대 보기');
+  const moved = await handleAt(sc, 0);
+  assert.ok(moved.x > auto[0].x + 50 && moved.y > auto[0].y + 40, '점이 손가락을 따라 움직임');
+  await sc.screenshot({ path: join(shots, '27-student-scan-drag.png') });
+  await sc.mouse.move(cx, cy, { steps: 6 });
+  await sc.mouse.up();
+  assert.equal(await sc.locator('#scanLoupe').isVisible(), false);
+  const back = await handleAt(sc, 0);
+  assert.ok(Math.hypot(back.x - auto[0].x, back.y - auto[0].y) < 2, '제자리로 되돌림');
+  // 키보드(화살표)로도 옮김
+  await sc.focus('.scan-handle[data-i="1"]');
+  await sc.keyboard.press('ArrowRight');
+  const k1 = await handleAt(sc, 1);
+  assert.ok(Math.abs(k1.x - auto[1].x - 12) < 1.5, `화살표 키로 1%씩(${k1.x - auto[1].x})`);
+  await sc.keyboard.press('ArrowLeft');
+  ok('점 끌기(끄는 동안 귀퉁이 확대 보기)·화살표 키로 옮기기');
+
+  // 한 점을 안쪽으로 넣어 움푹한 모양 → 펴서 보내기 막힘 + 안내
+  const stage = await sc.locator('#scanStage').boundingBox();
+  await drag(sc, '.scan-handle[data-i="2"]', stage.x + stage.width * 0.45, stage.y + stage.height * 0.45);
+  await until(async () => (await text(sc, '#scanHint')).includes('네모 모양'), '움푹한 모양 안내');
+  assert.equal(await sc.isDisabled('#scanFlat'), true);
+  assert.equal(await sc.isEnabled('#scanPlain'), true, '그대로 보내기는 됨');
+  await sc.click('#scanCancel');
+  assert.equal(await sc.locator('#scanView').isVisible(), false, '취소하면 닫힘');
+  await wait(300);
+  assert.equal(await text(t2, '#statSubmitted'), '2', '취소하면 보내지 않음');
+  ok('점을 움푹하게 놓으면 "네모 모양이 되게" 안내·펴서 보내기 막힘, 취소하면 아무것도 안 보냄');
+
+  // 다시 골라서 펴서 보내기 → 선생님 화면에 반듯한 종이(책상 없이, 빨간 점은 왼쪽 위·파란 점은 오른쪽 아래)
+  await sc.setInputFiles('#inFile', paperFile);
+  await until(() => sc.locator('#scanView').isVisible(), '다시 모서리 화면');
+  const corners = [];
+  for (let i = 0; i < 4; i++) corners.push(await handleAt(sc, i));
+  await sc.click('#scanFlat');
+  await until(async () => (await text(sc, '#uploadMsg')).includes('도착했어요'), '편 사진 도착', 20000);
+  await until(async () => (await text(t2, '#statSubmitted')) === '3', '선생님 화면에 편 사진');
+  const flatTile = t2.locator('.tile img').nth(2);
+  await until(async () => (await flatTile.evaluate(img => img.naturalWidth)) > 0, '편 사진 로드');
+  const want = outputSize(corners);
+  const got = await flatTile.evaluate(img => [img.naturalWidth, img.naturalHeight]);
+  assert.deepEqual(got, [want.width, want.height], '펼친 크기(마주 보는 변 중 긴 쪽)');
+  const toFlat = homography(corners, [{ x: 0, y: 0 }, { x: got[0], y: 0 }, { x: got[0], y: got[1] }, { x: 0, y: got[1] }]);
+  const spots = {
+    tl: { x: got[0] * 0.03, y: got[1] * 0.03 }, tr: { x: got[0] * 0.97, y: got[1] * 0.03 },
+    br: { x: got[0] * 0.97, y: got[1] * 0.97 }, bl: { x: got[0] * 0.03, y: got[1] * 0.97 },
+    red: applyHomography(toFlat, RED.x, RED.y), blue: applyHomography(toFlat, BLUE.x, BLUE.y),
+  };
+  const colors = await flatTile.evaluate((img, spots) => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const out = {};
+    for (const [k, p] of Object.entries(spots)) out[k] = [...g.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data.slice(0, 3)];
+    return out;
+  }, spots);
+  for (const k of ['tl', 'tr', 'br', 'bl']) assert.ok(colors[k].every(v => v > 190), `귀퉁이(${k})까지 종이(책상 아님): ${colors[k]}`);
+  assert.ok(colors.red[0] > 150 && colors.red[1] < 90 && colors.red[2] < 90, `빨간 점이 제자리(왼쪽 위): ${colors.red}`);
+  assert.ok(colors.blue[2] > 150 && colors.blue[0] < 90, `파란 점이 제자리(오른쪽 아래): ${colors.blue}`);
+  assert.ok(spots.red.x < got[0] / 2 && spots.red.y < got[1] / 2 && spots.blue.x > got[0] / 2 && spots.blue.y > got[1] / 2, '좌우·위아래가 뒤집히지 않음');
+  await t2.screenshot({ path: join(shots, '28-teacher-scan-result.png'), fullPage: true });
+  ok(`펴서 보내기 → 선생님 화면에 반듯한 종이 ${got.join('×')}(네 귀퉁이까지 종이, 책상 없음, 빨간 점·파란 점 제자리)`);
+
+  // 종이를 못 찾는 사진(밋밋한 벽 사진) → 점을 가장자리에 두고 안내
+  const plainB64 = await t2.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 800; c.height = 600;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 800, 600);
+    grad.addColorStop(0, '#c9c4bb'); grad.addColorStop(1, '#b3aea5');
+    g.fillStyle = grad; g.fillRect(0, 0, 800, 600);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  });
+  await sc.setInputFiles('#inFile', { name: 'wall.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(plainB64, 'base64') });
+  await until(() => sc.locator('#scanView').isVisible(), '모서리 화면(못 찾음)');
+  assert.equal(await sc.locator('#scanView').getAttribute('data-found'), 'false');
+  assert.match(await text(sc, '#scanHint'), /종이를 찾지 못했어요/);
+  await sc.screenshot({ path: join(shots, '29-student-scan-missing.png') });
+  assert.deepEqual(await handleAt(sc, 0), { x: 32, y: 24 }, '점은 가장자리에서 4% 안쪽');
+  await sc.keyboard.press('Escape');
+  assert.equal(await sc.locator('#scanView').isVisible(), false, 'Esc로 취소');
+  ok('종이를 못 찾으면 "네 점을 끌어서 맞춰 주세요" 안내(점은 가장자리 근처), Esc로 취소');
 
   // 연결 도구를 못 불러온 경우(학교에서 unpkg 차단 등)
   const s6ctx = await browser.newContext();
