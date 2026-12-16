@@ -105,13 +105,32 @@
 <div class="cam-view hidden" id="camView" role="dialog" aria-modal="true" aria-label="작품 사진 찍기">
   <video id="camVideo" playsinline muted autoplay></video>
   <img id="camShotImg" class="hidden" alt="찍은 사진">
-  <p class="cam-hint" id="camHint">작품이 화면에 꽉 차게 맞추고 ⚪를 눌러요</p>
+  <p class="cam-hint" id="camHint">종이 네 귀퉁이가 모두 보이게 맞추고 ⚪를 눌러요</p>
   <div class="cam-bar">
     <button type="button" class="ghost" id="camClose">✕ 닫기</button>
     <button type="button" class="cam-shot" id="camShot" aria-label="찍기" disabled></button>
     <button type="button" class="ghost" id="camSwitch">🔄 카메라 바꾸기</button>
     <button type="button" class="ghost hidden" id="camRetake">↺ 다시 찍기</button>
-    <button type="button" class="hidden" id="camUse">✅ 이 사진 보내기</button>
+    <button type="button" class="hidden" id="camUse">✅ 이 사진 쓰기</button>
+  </div>
+</div>
+<!-- 네 모서리 맞춰 펴기(#28): 종이 귀퉁이에 점을 맞추면 반듯하게 펴서 보냄 -->
+<div class="scan-view hidden" id="scanView" role="dialog" aria-modal="true" aria-label="종이 네 귀퉁이 맞추기">
+  <p class="scan-hint" id="scanHint" role="status"></p>
+  <div class="scan-area" id="scanArea">
+    <div class="scan-stage" id="scanStage">
+      <svg class="scan-svg" id="scanSvg" preserveAspectRatio="none" aria-hidden="true"><polygon id="scanPoly"></polygon></svg>
+      <button type="button" class="scan-handle" data-i="0" aria-label="왼쪽 위 귀퉁이(화살표 키로 옮기기)"></button>
+      <button type="button" class="scan-handle" data-i="1" aria-label="오른쪽 위 귀퉁이(화살표 키로 옮기기)"></button>
+      <button type="button" class="scan-handle" data-i="2" aria-label="오른쪽 아래 귀퉁이(화살표 키로 옮기기)"></button>
+      <button type="button" class="scan-handle" data-i="3" aria-label="왼쪽 아래 귀퉁이(화살표 키로 옮기기)"></button>
+    </div>
+    <canvas class="scan-loupe hidden" id="scanLoupe" width="150" height="150" aria-hidden="true"></canvas>
+  </div>
+  <div class="scan-bar">
+    <button type="button" class="ghost" id="scanCancel">✕ 취소</button>
+    <button type="button" class="ghost" id="scanPlain">그대로 보내기</button>
+    <button type="button" class="big" id="scanFlat">✨ 펴서 보내기</button>
   </div>
 </div>
 <script type="module" src="src/student-app.mjs"></script>

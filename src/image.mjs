@@ -55,6 +55,22 @@ async function decode(file) {
   }
 }
 
+/**
+ * 사진 파일 열기(회전 정보 반영) → 그릴 수 있는 사진(ImageBitmap 또는 Image)
+ * 네 모서리 맞추기(#28)와 사진 줄이기에서 같이 씀
+ * @throws {ImageError} code: not-image | heic | decode
+ */
+export async function openImage(file) {
+  if (!looksLikeImage(file)) throw new ImageError('not-image', IMAGE_MESSAGES['not-image']);
+  try {
+    return await decode(file);
+  } catch {
+    throw isHeic(file)
+      ? new ImageError('heic', IMAGE_MESSAGES.heic)
+      : new ImageError('decode', IMAGE_MESSAGES.decode);
+  }
+}
+
 function toBlob(canvas, type, quality) {
   return new Promise(resolve => canvas.toBlob(resolve, type, quality));
 }
@@ -64,16 +80,7 @@ function toBlob(canvas, type, quality) {
  * @throws {ImageError} code: not-image | heic | decode | too-big
  */
 export async function compressImage(file) {
-  if (!looksLikeImage(file)) throw new ImageError('not-image', IMAGE_MESSAGES['not-image']);
-
-  let source;
-  try {
-    source = await decode(file);
-  } catch {
-    throw isHeic(file)
-      ? new ImageError('heic', IMAGE_MESSAGES.heic)
-      : new ImageError('decode', IMAGE_MESSAGES.decode);
-  }
+  const source = await openImage(file);
 
   const srcW = source.width || source.naturalWidth;
   const srcH = source.height || source.naturalHeight;

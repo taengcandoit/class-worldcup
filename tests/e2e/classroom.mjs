@@ -90,6 +90,9 @@ try {
     await k.click('#joinBtn');
     await until(async () => (await text(k, '#phaseInfo')).includes('작품 사진을 올려 주세요'), `${name} 참여`);
     await k.setInputFiles('#inFile', join(photos, i % 2 ? 'drawing.png' : 'tall.jpg'));
+    // 네 모서리 맞추기 화면(#28): 절반은 그대로, 절반은 펴서 보내기
+    await until(() => k.locator('#scanView').isVisible(), `${name} 모서리 화면`, 20000);
+    await k.click(i % 4 < 2 ? '#scanPlain' : '#scanFlat');
     kids.push(k);
   }
   await until(async () => (await text(teacher, '#statSubmitted')) === String(COUNT), `작품 ${COUNT}개`, 60000);
