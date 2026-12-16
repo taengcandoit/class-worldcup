@@ -72,9 +72,10 @@
       <div id="phaseInfo"></div>
       <img id="preview" class="preview hidden" alt="내가 고른 작품">
       <div id="uploadMsg" class="msg hidden" role="status"></div>
-      <div class="row" style="margin-top:14px">
-        <label class="btn big file-btn" id="pickBtn" style="margin:0">
-          <span id="pickLabel">📷 작품 사진 고르기</span>
+      <div class="row pick-row" style="margin-top:14px">
+        <button type="button" class="big" id="camBtn">📸 바로 찍기</button>
+        <label class="btn big ghost file-btn" id="pickBtn" style="margin:0">
+          <span id="pickLabel">🖼 사진첩에서 고르기</span>
           <input type="file" id="inFile" accept="image/*">
         </label>
         <button type="button" class="big ghost hidden" id="retryBtn">🔁 다시 보내기</button>
@@ -98,6 +99,19 @@
   <div class="zoom-bar">
     <b id="zoomLabel"></b>
     <button type="button" class="big" id="zoomClose">✕ 닫기</button>
+  </div>
+</div>
+<!-- 바로 찍기(#27): 화면 안 카메라 -->
+<div class="cam-view hidden" id="camView" role="dialog" aria-modal="true" aria-label="작품 사진 찍기">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <img id="camShotImg" class="hidden" alt="찍은 사진">
+  <p class="cam-hint" id="camHint">작품이 화면에 꽉 차게 맞추고 ⚪를 눌러요</p>
+  <div class="cam-bar">
+    <button type="button" class="ghost" id="camClose">✕ 닫기</button>
+    <button type="button" class="cam-shot" id="camShot" aria-label="찍기" disabled></button>
+    <button type="button" class="ghost" id="camSwitch">🔄 카메라 바꾸기</button>
+    <button type="button" class="ghost hidden" id="camRetake">↺ 다시 찍기</button>
+    <button type="button" class="hidden" id="camUse">✅ 이 사진 보내기</button>
   </div>
 </div>
 <script type="module" src="src/student-app.mjs"></script>

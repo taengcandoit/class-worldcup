@@ -178,6 +178,16 @@ button.pv { font: inherit; color: var(--ink); border: 0; cursor: pointer; gap: 2
 button.pv.noclick { cursor: default; }
 .pv-img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #e6e3dc; border-radius: 8px; margin-bottom: 4px; }
 
+/* 학생: 바로 찍기 / 사진첩에서 고르기(#27) */
+.pick-row > #camBtn, .pick-row > #pickBtn { flex: 1 1 200px; }
+.cam-view { position: fixed; inset: 0; z-index: 80; background: #000; display: flex; flex-direction: column; }
+.cam-view video, .cam-view img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.cam-hint { color: #fff; text-align: center; margin: 8px 0 0; font-size: 15px; }
+.cam-bar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; flex-wrap: wrap; }
+.cam-shot { width: 72px; height: 72px; border-radius: 50%; padding: 0; background: #fff; border: 6px solid #9aa2e6; }
+.cam-shot:disabled { background: #777; border-color: #555; }
+.cam-view.review .cam-shot, .cam-view.review #camSwitch, .cam-view.review .cam-hint { display: none; }
+
 /* 학생: 작품 크게 보기(#25) */
 .pv-wrap { position: relative; min-width: 0; }
 .pv-wrap > .pv { width: 100%; height: 100%; }
