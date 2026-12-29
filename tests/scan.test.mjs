@@ -87,12 +87,12 @@ test('원근 보정 계산: 네 점을 정확히 직사각형 네 귀퉁이로 �
   assert.throws(() => homography([{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 3 }], rect));
 });
 
-test('펼친 사진 크기: 마주 보는 변 중 긴 쪽, 긴 변 1280px 이하', () => {
+test('펼친 사진 크기: 마주 보는 변 중 긴 쪽, 긴 변 1920px 이하', () => {
   assert.deepEqual(outputSize([{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }]), { width: 400, height: 300 });
   // 원근 때문에 아래 변이 더 긴 사다리꼴 → 긴 변 기준
   assert.deepEqual(outputSize([{ x: 100, y: 0 }, { x: 300, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }]), { width: 400, height: Math.round(Math.hypot(100, 300)) });
   const big = outputSize([{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 2000 }, { x: 0, y: 2000 }]);
-  assert.deepEqual(big, { width: 1280, height: 853 });
+  assert.deepEqual(big, { width: 1920, height: 1280 });
 });
 
 test('펴기: 비스듬히 찍힌 종이 → 반듯한 직사각형(가장자리까지 종이, 책상은 안 들어감)', () => {

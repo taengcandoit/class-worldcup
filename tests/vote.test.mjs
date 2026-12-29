@@ -343,15 +343,17 @@ test('잘못된 작은 사진 메시지는 버림(형식·크기·표식)', asyn
   const client = { on: (e, fn) => { handlers[e] = fn; }, send: () => true, join: async () => ({}), leave() {} };
   const ss = new StudentSession({ client, timers: clock, now: clock.now });
   handlers.message({ type: H2C.THUMB, key: 'ok.1', mime: 'image/webp', data: new ArrayBuffer(10) });
+  handlers.message({ type: H2C.THUMB, key: 'large.1', mime: 'image/webp', data: new ArrayBuffer(500 * 1024) }); // 1080px 사진(#35)
   handlers.message({ type: H2C.THUMB, key: '../x', mime: 'image/webp', data: new ArrayBuffer(10) });
   handlers.message({ type: H2C.THUMB, key: 'gif.1', mime: 'image/gif', data: new ArrayBuffer(10) });
-  handlers.message({ type: H2C.THUMB, key: 'big.1', mime: 'image/webp', data: new ArrayBuffer(400 * 1024) });
+  handlers.message({ type: H2C.THUMB, key: 'big.1', mime: 'image/webp', data: new ArrayBuffer(700 * 1024) });
   handlers.message({ type: H2C.THUMB, key: 'empty.1', mime: 'image/webp', data: new ArrayBuffer(0) });
   handlers.message({ type: H2C.THUMB, key: 'view.1', mime: 'image/jpeg', data: new Uint8Array(4) });
   assert.ok(ss.getThumb('ok.1'));
+  assert.ok(ss.getThumb('large.1'), '500KB 사진도 받음(#35)');
   assert.ok(ss.getThumb('view.1'), 'Uint8Array도 받음');
   for (const key of ['../x', 'gif.1', 'big.1', 'empty.1']) assert.equal(ss.getThumb(key), null, key);
-  assert.equal(ss.state.thumbs, 2);
+  assert.equal(ss.state.thumbs, 3);
 });
 
 test('그만하기·다시 하기·방 닫기 뒤에는 투표 타이머가 남지 않음', async () => {

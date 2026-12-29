@@ -202,7 +202,7 @@ async function takeShot() {
   canvas.width = width;
   canvas.height = height;
   drawFrame(canvas.getContext('2d'), video, width, height);
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
   canvas.width = canvas.height = 0;
   if (!blob || !camOpen) return;
   clearShot();
@@ -248,7 +248,7 @@ async function openScan(file) {
   }
   if (myTry !== scanTry || !session) { source.close?.(); return; }
   const srcW = source.width || source.naturalWidth, srcH = source.height || source.naturalHeight;
-  // 펼 때 쓸 사진(너무 크면 긴 변 2048px로)
+  // 펼 때 쓸 사진(너무 크면 긴 변 2560px로)
   const { width: w, height: h } = fitSize(srcW, srcH, WARP_SOURCE_SIDE);
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -256,6 +256,7 @@ async function openScan(file) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, w, h);
   source.close?.();
   // 종이 찾기는 작은 사진으로
@@ -429,7 +430,7 @@ $('#scanFlat').addEventListener('click', async () => {
   out.width = width;
   out.height = height;
   out.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
-  const blob = await new Promise(resolve => out.toBlob(resolve, 'image/jpeg', 0.92));
+  const blob = await new Promise(resolve => out.toBlob(resolve, 'image/jpeg', 0.95));
   out.width = out.height = 0;
   closeScan();
   if (!blob) { localError = IMAGE_MESSAGES.decode; render(); return; }

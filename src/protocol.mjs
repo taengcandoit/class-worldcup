@@ -5,7 +5,7 @@
 
 export const PEER_PREFIX = 'class-wc-';
 export const NAME_MAX = 10;
-export const PHOTO_MAX_BYTES = 3 * 1024 * 1024; // 압축 후 사진은 보통 100~300KB
+export const PHOTO_MAX_BYTES = 3 * 1024 * 1024; // 압축 후 사진은 보통 100~900KB
 export const PHOTO_MIMES = Object.freeze(['image/webp', 'image/jpeg', 'image/png']);
 
 /** 학생 → 교사 */
@@ -29,7 +29,7 @@ export const H2C = Object.freeze({
 });
 
 /** 학생 화면용 작은 사진 크기 제한 */
-export const THUMB_MAX_BYTES = 300 * 1024; // 학생 화면용 사진(긴 변 720px, 보통 40~140KB) 상한(#25)
+export const THUMB_MAX_BYTES = 600 * 1024; // 학생 화면용 사진(긴 변 1080px, 보통 50~280KB) 상한(#35)
 export const THUMB_KEY_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** 진행 단계 */
