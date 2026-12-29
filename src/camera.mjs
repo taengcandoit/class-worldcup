@@ -5,7 +5,7 @@ import { fitSize } from './image.mjs';
 
 export const FACING = Object.freeze({ BACK: 'environment', FRONT: 'user' });
 
-/** 찍은 사진의 긴 변 최대(어차피 보낼 때 1280px로 줄이지만, 나중에 모서리를 맞춰 펼 때 쓸 여유) */
+/** 찍은 사진의 긴 변 최대(어차피 보낼 때 1920px로 줄이지만, 나중에 모서리를 맞춰 펼 때 쓸 여유) */
 export const SHOT_MAX_SIDE = 2560;
 
 /** 카메라 요청 조건: 원하는 쪽(뒤/앞)이 없으면 있는 카메라로(ideal), 되도록 큰 화면 */

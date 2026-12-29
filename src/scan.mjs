@@ -8,7 +8,7 @@ import { fitSize, MAX_SIDE } from './image.mjs';
 /** 종이 찾기는 작은 사진(긴 변 240px)으로 → 빠름 */
 export const DETECT_SIDE = 240;
 /** 펼 때 쓰는 원본 사진의 긴 변 최대(이보다 크면 줄여서 씀) */
-export const WARP_SOURCE_SIDE = 2048;
+export const WARP_SOURCE_SIDE = 2560;
 /** 종이를 못 찾았을 때 점을 놓는 위치: 가장자리에서 4% 안쪽 */
 export const EDGE_INSET = 0.04;
 

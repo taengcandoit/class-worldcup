@@ -196,8 +196,8 @@ try {
   const t1 = teacher.locator('.tile img').first();
   await until(async () => (await t1.evaluate(img => img.naturalWidth)) > 0, '교사 썸네일 로드');
   const nat = await t1.evaluate(img => [img.naturalWidth, img.naturalHeight]);
-  assert.deepEqual(nat, [1280, 960]);
-  ok(`큰 사진(6.6MB, 4032×3024) → 1280×960으로 줄여 전송, 교사 화면에 표시`);
+  assert.deepEqual(nat, [1920, 1440]);
+  ok(`큰 사진(6.6MB, 4032×3024) → 1920×1440으로 줄여 전송, 교사 화면에 표시`);
   await s1.screenshot({ path: join(shots, '1-student-sent.png'), fullPage: true });
 
   // ── 학생2: 같은 이름 ──
@@ -232,9 +232,9 @@ try {
   await until(async () => (await teacher.locator('.tile img').first().getAttribute('src')) !== before, '교사 썸네일 교체', 20000);
   assert.equal(await text(teacher, '#statSubmitted'), '2');
   const nat2 = await teacher.locator('.tile img').first().evaluate(img => [img.naturalWidth, img.naturalHeight]);
-  assert.deepEqual(nat2, [960, 1280]);
+  assert.deepEqual(nat2, [1440, 1920]);
   assert.match(await text(s1, '#pickLabel'), /다른 사진으로 바꾸기/);
-  ok('다시 내면 교체(작품 수 그대로 2), 세로 사진 비율 유지(960×1280), 첫 작품 순서 유지');
+  ok('다시 내면 교체(작품 수 그대로 2), 세로 사진 비율 유지(1440×1920), 첫 작품 순서 유지');
 
   // ── 작품 크게 보기·삭제 ──
   await teacher.locator('.tile').first().click();
@@ -400,10 +400,13 @@ try {
   assert.equal(inMatch.length, 2, '경기에 나온 두 학생에게 "지금 내 작품의 경기"');
   for (const k of kids3) {
     await until(async () => (await k.locator('#thumbA').evaluate(img => img.naturalWidth)) > 0, '학생 화면 작은 사진');
+    const sides = [];
     for (const id of ['#thumbA', '#thumbB']) {
       await until(async () => (await k.locator(id).evaluate(img => img.naturalWidth)) > 0, '학생 화면 사진');
-      assert.equal(await k.locator(id).evaluate(img => Math.max(img.naturalWidth, img.naturalHeight)), 720, '학생 화면 사진은 긴 변 720px(#25)');
+      sides.push(await k.locator(id).evaluate(img => Math.max(img.naturalWidth, img.naturalHeight)));
     }
+    // drawing.png는 원본이 800px라 늘리지 않고 그대로, 나머지는 1080px
+    assert.ok(sides.every(n => n === 1080 || n === 800), `학생 화면 사진은 긴 변 1080px(#35): ${sides}`);
     assert.ok(await k.locator('#voteA.noclick').count(), '선생님 클릭 방식이면 학생은 누를 수 없음');
   }
   // ── 학생 화면 작품 크게 보기(#25) ──
@@ -428,7 +431,7 @@ try {
   await zk.click('#zoomClose');
   assert.equal(await zk.locator('#zoomView').isVisible(), false, '닫기 버튼으로 닫힘');
   await zk.setViewportSize({ width: 420, height: 860 });
-  ok(`학생 화면 사진 긴 변 720px, 🔍로 화면 가득 크게 보기(${Math.round(zoomBox)}px)·Esc/닫기, 크롬북 화면에선 작품 칸 ${Math.round(narrowH)}→${Math.round(wideH)}px`);
+  ok(`학생 화면 사진 긴 변 1080px, 🔍로 화면 가득 크게 보기(${Math.round(zoomBox)}px)·Esc/닫기, 크롬북 화면에선 작품 칸 ${Math.round(narrowH)}→${Math.round(wideH)}px`);
   await teacher.click('#sideA');
   await until(async () => (await teacher.locator('#sideA.win').count()) === 1, '고른 쪽 강조');
   await until(async () => (await text(teacher, '#pRound')) === '결승 · 1 / 1경기', '결승');
@@ -772,12 +775,12 @@ try {
   await until(async () => (await text(t2, '#statSubmitted')) === '1', '선생님 화면에 찍은 사진');
   const camTile = t2.locator('.tile img').first();
   await until(async () => (await camTile.evaluate(img => img.naturalWidth)) > 0, '선생님 화면 사진 로드');
-  const scale = Math.min(1, 1280 / Math.max(...shot));
+  const scale = Math.min(1, 1920 / Math.max(...shot));
   assert.deepEqual(await camTile.evaluate(img => [img.naturalWidth, img.naturalHeight]), shot.map(n => Math.round(n * scale)),
-    '찍은 사진도 사진첩 사진처럼 긴 변 1280px로 줄여서 보냄(비율 그대로)');
+    '찍은 사진도 사진첩 사진처럼 긴 변 1920px로 줄여서 보냄(비율 그대로)');
   assert.equal(await text(cam, '#camBtn'), '📸 다시 찍기');
   assert.equal(await text(cam, '#pickLabel'), '🖼 다른 사진으로 바꾸기');
-  ok(`바로 찍기: 카메라(뒤→앞 바꾸기) → 찍기 → 다시 찍기 → 보내기(${shot.join('×')} → 긴 변 1280px) → 선생님 화면에 도착, 닫거나 보내면 카메라 꺼짐`);
+  ok(`바로 찍기: 카메라(뒤→앞 바꾸기) → 찍기 → 다시 찍기 → 보내기(${shot.join('×')} → 긴 변 1920px) → 선생님 화면에 도착, 닫거나 보내면 카메라 꺼짐`);
 
   // 카메라를 허락하지 않은 기기 → 안내 + 사진첩에서 고르기는 그대로
   const denyCtx = await newDevice('카메라 거절');
